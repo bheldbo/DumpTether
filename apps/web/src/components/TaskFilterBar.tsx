@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Icon } from './Icon';
 import { ColorOptionPicker } from './ColorOptionPicker';
 import type { Translate } from '../localization';
@@ -30,12 +31,15 @@ export function TaskFilterBar({
   options,
   t,
 }: TaskFilterBarProps) {
+  const [expanded, setExpanded] = useState(false);
+  const count = [filters.status, filters.color, filters.followUp, filters.notTouchedDays, filters.sharedWith]
+    .filter(Boolean).length;
   const updateFilter = (update: Partial<TaskWallFilters>) => {
     onChange({ ...filters, ...update });
   };
 
   return (
-    <div className="filter-bar" aria-label={t('filterWall')}>
+    <div className="filter-bar" data-expanded={expanded} aria-label={t('filterWall')}>
       <label className="filter-search">
         <span className="sr-only">{t('filterWall')}</span>
         <input
@@ -45,6 +49,14 @@ export function TaskFilterBar({
           value={filters.text}
         />
       </label>
+      <button
+        type="button"
+        className="filter-disclosure"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {t('filters')}{count ? ` (${count})` : ''}
+      </button>
 
       <select
         aria-label={t('anyStatus')}

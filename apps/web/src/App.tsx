@@ -39,7 +39,6 @@ import {
   updateUrl,
 } from './appUtils';
 import {
-  addTaskTimelineEntry,
   acceptShareLink,
   acceptIncomingWorkspaceInvitation,
   archiveTaskItem,
@@ -54,13 +53,10 @@ import {
   createTaskItem,
   createSubtask,
   deleteSubtask,
-  createTaskTemplate,
   createWorkspace,
   createWorkspaceInvitation,
   deleteProject,
   deleteTaskItemsPermanently,
-  deleteTaskTimelineEntry,
-  deleteTaskTemplate,
   deleteWorkspace,
   disconnectCloudSyncAccount,
   declineIncomingWorkspaceInvitation,
@@ -70,9 +66,7 @@ import {
   getCloudSyncAccount,
   guestLogin,
   getTaskItem,
-  getTaskTemplate,
   getWorkspace,
-  importTaskTemplateFromTask,
   leaveCurrentWorkspace,
   leaveTaskShare,
   leaveWorkspaceTaskShares,
@@ -83,7 +77,6 @@ import {
   listWorkspaceMembers,
   listTaskItems,
   listSubtasks,
-  listTaskTemplates,
   listTaskViewCounts,
   listWorkspaces,
   loginUser,
@@ -106,8 +99,6 @@ import {
   updateProject,
   updateTaskShareRole,
   updateTaskItem,
-  updateTaskTimelineEntry,
-  updateTaskTemplate,
   updateWorkspace,
   updateWorkspaceById,
   updateWorkspaceMemberRole,
@@ -120,8 +111,9 @@ import {
   AuthPanel,
   SettingsPanel,
 } from './features/settings/AccountSettingsPanels';
-import { TemplatesPage } from './features/templates/TemplatesPage';
 import { ProductTourPage } from './features/tour/ProductTourPage';
+import { useTaskNotes } from './features/timeline/useTaskNotes';
+import { mergeTaskDetail } from './features/task-wall/mergeTaskDetail';
 import { TaskBoard } from './features/task-wall/TaskBoard';
 import { type CreateTaskItemOptions } from './features/task-wall/taskWallTypes';
 import { useUnsavedTaskChanges } from './features/task-detail/useUnsavedTaskChanges';
@@ -147,7 +139,6 @@ import type {
   CreateTaskShareLinkRequest,
   CreateTaskItemRequest,
   CreateWorkspaceInvitationRequest,
-  FieldValueMap,
   LoginUserRequest,
   ProjectResponse,
   RegisterUserRequest,
@@ -159,8 +150,6 @@ import type {
   SyncWorkspaceWithCloudResponse,
   SyncRootResponse,
   TaskShareInboxResponse,
-  TaskTemplateDetailResponse,
-  TaskTemplateLayoutResponse,
   WorkspaceInvitationInboxResponse,
   WorkspaceInvitationResponse,
   WorkspaceMemberResponse,
@@ -170,7 +159,6 @@ import type {
   UpdateTaskItemRequest,
   UpdateWorkspaceRequest,
   UpdateWorkspaceMemberRequest,
-  UpsertFieldDefinitionRequest,
   WorkspaceResponse,
 } from './types';
 import {
@@ -224,8 +212,6 @@ function App() {
   const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMemberResponse[]>([]);
   const [workspaceInvitations, setWorkspaceInvitations] = useState<WorkspaceInvitationResponse[]>([]);
   const [syncRoots, setSyncRoots] = useState<SyncRootResponse[]>([]);
-  const [templates, setTemplates] = useState<TaskTemplateDetailResponse[]>([]);
-  const [importedTemplateSourceIds, setImportedTemplateSourceIds] = useState<string[]>([]);
   const [configuredStatuses, setConfiguredStatuses] = useState<StatusOption[]>(
     readStoredStatusOptions,
   );
@@ -327,13 +313,10 @@ function App() {
   }, [selectedTask]);
   const applyTaskUpdate = useCallback((updated: TaskItemDetailResponse) => {
     setSelectedTask((currentTask) =>
-      currentTask?.id === updated.id ? updated : currentTask,
+      currentTask?.id === updated.id && updated.lastTouchedAt >= currentTask.lastTouchedAt ? updated : currentTask,
     );
-    setTaskItems((currentItems) =>
-      currentItems.map((taskItem) =>
-        taskItem.id === updated.id ? updated : taskItem,
-      ),
-    );
+    workspaceMutationSequenceRef.current += 1;
+    setTaskItems((currentItems) => currentItems.map((item) => mergeTaskDetail(item, updated)));
   }, []);
 
   useEffect(() => {
@@ -504,7 +487,6 @@ function App() {
     setWorkspaceMembers(snapshot.workspaceMembers ?? []);
     setWorkspaceInvitations(snapshot.workspaceInvitations ?? []);
     setSyncRoots(snapshot.syncRoots ?? []);
-    setTemplates(snapshot.templates);
     setTaskColorOptions(snapshot.taskColorOptions);
     setKnownStatuses(snapshot.knownStatuses);
     setCurrentViewId(snapshot.currentViewId);
@@ -608,7 +590,6 @@ function App() {
           workspaceInfo,
           views,
           projectList,
-          templateSummaries,
           members,
           invitations,
           roots,
@@ -616,7 +597,6 @@ function App() {
           getWorkspace(workspaceRequestOptions),
           listSavedViews(workspaceRequestOptions),
           listProjects(workspaceRequestOptions),
-          listTaskTemplates(workspaceRequestOptions),
           listWorkspaceMembers(workspaceRequestOptions).catch(() => []),
           listWorkspaceInvitations(workspaceRequestOptions).catch(() => []),
           Promise.resolve(catalogRoots),
@@ -668,20 +648,7 @@ function App() {
           selectedViewId ?? 'default',
           cacheIdentity,
         );
-        const [templateDetails, selectedTasks, viewCountResponses, allTasksForColors] = await Promise.all([
-          Promise.all(templateSummaries.map(async (template) => {
-            try {
-              return await getTaskTemplate(template.id, workspaceRequestOptions);
-            } catch (error) {
-              if (isAbortError(error)) {
-                throw error;
-              }
-
-              return null;
-            }
-          })).then((details) =>
-            details.filter((template): template is TaskTemplateDetailResponse =>
-              template !== null)),
+        const [selectedTasks, viewCountResponses, allTasksForColors] = await Promise.all([
           workspaceIsSystemAllTasks
             ? listAggregateTasks(aggregateTaskQuery)
             : selectedViewId
@@ -713,7 +680,6 @@ function App() {
         setWorkspaceMembers(members);
         setWorkspaceInvitations(invitations);
         setSyncRoots(roots);
-        setTemplates(templateDetails);
         setTaskColorOptions(colorOptions);
         setKnownStatuses(statuses);
         setCurrentViewId(selectedViewId);
@@ -725,7 +691,7 @@ function App() {
           const mergedItems = new Map(selectedTasks.map((taskItem) => [taskItem.id, taskItem]));
           currentItems.forEach((taskItem) => {
             const loadedTask = mergedItems.get(taskItem.id);
-            if (!loadedTask || taskItem.lastTouchedAt > loadedTask.lastTouchedAt) {
+            if (!loadedTask || taskItem.lastTouchedAt >= loadedTask.lastTouchedAt) {
               mergedItems.set(taskItem.id, taskItem);
             }
           });
@@ -740,7 +706,6 @@ function App() {
           syncRoots: roots,
           taskColorOptions: colorOptions,
           taskItems: selectedTasks,
-          templates: templateDetails,
           viewCounts: counts,
           workspace: workspaceInfo,
           workspaceInvitations: invitations,
@@ -836,6 +801,7 @@ function App() {
     }
 
     let isDisposed = false;
+    let detailRequest = 0;
     let reloadTimer: number | undefined;
 
     const scheduleWorkspaceReload = () => {
@@ -879,6 +845,7 @@ function App() {
 
       if (
         !selectedWorkspaceId ||
+        (workspace && isSystemAllTasksWorkspace(workspace)) ||
         message.workspaceId === selectedWorkspaceId ||
         message.eventName === 'TaskShared' ||
         message.eventName === 'WorkspaceInviteAccepted'
@@ -886,10 +853,12 @@ function App() {
         scheduleWorkspaceReload();
       }
 
-      if (selectedTaskId && message.taskItemId === selectedTaskId) {
+      if (selectedTaskId && (message.taskItemId === selectedTaskId ||
+        selectedTaskRef.current?.subtaskPreviews?.some((child) => child.id === message.taskItemId))) {
+        const request = ++detailRequest;
         void getTaskItem(selectedTaskId, { workspaceId: selectedTaskRequestWorkspaceId })
           .then((taskItem) => {
-            if (taskHasUnsavedChanges()) {
+            if (isDisposed || request !== detailRequest || taskHasUnsavedChanges()) {
               return;
             }
 
@@ -897,7 +866,7 @@ function App() {
             setSelectedTask(taskItem);
           })
           .catch(() => {
-            if (taskHasUnsavedChanges()) {
+            if (isDisposed || request !== detailRequest || taskHasUnsavedChanges()) {
               return;
             }
 
@@ -958,6 +927,7 @@ function App() {
     t,
     taskHasUnsavedChanges,
     temporarySessionIsActive,
+    workspace,
   ]);
 
   const performBackgroundCloudSync = useCallback(async (workspaceId: string) => {
@@ -1235,10 +1205,10 @@ function App() {
   };
 
   const handleSelectWorkspace = (workspaceId: string) => {
-    if (!confirmTaskNavigation()) {
-      return;
-    }
+    if (confirmTaskNavigation()) openWorkspace(workspaceId);
+  };
 
+  const openWorkspace = (workspaceId: string) => {
     setMode('tasks');
     setSelectedWorkspaceId(workspaceId);
     setCurrentViewId(null);
@@ -1794,23 +1764,6 @@ function App() {
     }
   };
 
-  const handleOpenTemplates = () => {
-    if (!workspaceAccessIsEnabled) {
-      return;
-    }
-
-    const nextMode: WorkspaceMode = mode === 'templates' ? 'tasks' : 'templates';
-
-    if (nextMode === 'templates' && !confirmTaskNavigation()) {
-      return;
-    }
-
-    setMode(nextMode);
-    setSelectedTaskId(null);
-    setSelectedTaskWorkspaceId(null);
-    updateUrl(nextMode, nextMode === 'templates' ? null : currentViewId);
-  };
-
   const handleOpenTour = () => {
     if (!confirmTaskNavigation()) {
       return;
@@ -1861,7 +1814,6 @@ function App() {
         title,
         projectId: options.projectId ?? null,
         category: options.category ?? null,
-        taskTemplateId: options.taskTemplateId ?? null,
       }, {
         workspaceId: targetWorkspaceId,
       });
@@ -1921,14 +1873,14 @@ function App() {
           ? {
               ...taskItem,
               subtaskCount: taskItem.subtaskCount + 1,
-              subtaskPreviews: [created, ...(taskItem.subtaskPreviews ?? [])].slice(0, 3),
+              subtaskPreviews: [created, ...(taskItem.subtaskPreviews ?? [])],
             }
           : taskItem));
       setSelectedTask((currentTask) => currentTask?.id === parentTaskItem.id
         ? {
             ...currentTask,
             subtaskCount: currentTask.subtaskCount + 1,
-            subtaskPreviews: [created, ...(currentTask.subtaskPreviews ?? [])].slice(0, 3),
+            subtaskPreviews: [created, ...(currentTask.subtaskPreviews ?? [])],
           }
         : currentTask);
       void performBackgroundCloudSync(parentTaskItem.workspaceId);
@@ -1950,7 +1902,7 @@ function App() {
       });
       workspaceMutationSequenceRef.current += 1;
       setTaskItems((currentItems) => currentItems.map((taskItem) =>
-        taskItem.id === updatedParent.id ? { ...taskItem, ...updatedParent } : taskItem));
+        mergeTaskDetail(taskItem, updatedParent)));
       setSelectedTaskId(updatedParent.id);
       setSelectedTaskWorkspaceId(updatedParent.workspaceId);
       setSelectedTask(updatedParent);
@@ -2195,74 +2147,9 @@ function App() {
     }
   };
 
-  const handleUpdateFieldValues = async (fieldValues: FieldValueMap) => {
-    await handleUpdateTaskItem({ fieldValues });
-  };
-
-  const handleAddTimelineEntry = async (
-    note: string,
-    fieldValues?: FieldValueMap,
-  ) => {
-    if (!selectedTask) {
-      return;
-    }
-
-    try {
-      const updated = await addTaskTimelineEntry(selectedTask.id, {
-        note,
-        ...(fieldValues ? { fieldValues } : {}),
-      }, {
-        workspaceId: selectedTask.workspaceId,
-      });
-      applyTaskUpdate(updated);
-      void performBackgroundCloudSync(updated.workspaceId);
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-      throw error;
-    }
-  };
-
-  const handleUpdateTimelineEntry = async (
-    entryId: string,
-    note: string | null,
-    fieldValues?: FieldValueMap,
-  ) => {
-    if (!selectedTask) {
-      return;
-    }
-
-    try {
-      const updated = await updateTaskTimelineEntry(selectedTask.id, entryId, {
-        note,
-        ...(fieldValues ? { fieldValues } : {}),
-      }, {
-        workspaceId: selectedTask.workspaceId,
-      });
-      applyTaskUpdate(updated);
-      void performBackgroundCloudSync(updated.workspaceId);
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-      throw error;
-    }
-  };
-
-  const handleDeleteTimelineEntry = async (entryId: string) => {
-    if (!selectedTask) {
-      return;
-    }
-
-    try {
-      const updated = await deleteTaskTimelineEntry(
-        selectedTask.id,
-        entryId,
-        { workspaceId: selectedTask.workspaceId },
-      );
-      applyTaskUpdate(updated);
-      void performBackgroundCloudSync(updated.workspaceId);
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    }
-  };
+  const { addNote, updateNote, deleteNote } = useTaskNotes(
+    selectedTask, applyTaskUpdate, performBackgroundCloudSync, showToast,
+  );
 
   const handleArchiveTaskItem = async () => {
     if (!selectedTask || !confirmTaskNavigation()) {
@@ -2475,91 +2362,6 @@ function App() {
     }
   };
 
-  const handleSaveTemplate = async (
-    id: string | null,
-    name: string,
-    fields: UpsertFieldDefinitionRequest[],
-    layout: TaskTemplateLayoutResponse,
-  ): Promise<TaskTemplateDetailResponse | null> => {
-    try {
-      const savedTemplate = id
-        ? await updateTaskTemplate(id, { name, fields, layout })
-        : await createTaskTemplate({ name, fields, layout });
-
-      setTemplates((currentTemplates) => {
-        const existingIndex = currentTemplates.findIndex(
-          (template) => template.id === savedTemplate.id,
-        );
-
-        if (existingIndex >= 0) {
-          return currentTemplates.map((template) =>
-            template.id === savedTemplate.id ? savedTemplate : template);
-        }
-
-        return [...currentTemplates, savedTemplate]
-          .sort((first, second) => first.name.localeCompare(second.name));
-      });
-
-      setSelectedTask((currentTask) =>
-        currentTask?.taskTemplateId === savedTemplate.id
-          ? { ...currentTask, template: savedTemplate }
-          : currentTask);
-
-      void loadWorkspace(currentViewId, selectedWorkspaceId, {
-        force: true,
-        silent: true,
-      });
-      setErrorMessage(null);
-      return savedTemplate;
-    } catch (error) {
-      const message = getErrorMessage(error);
-      setErrorMessage(message);
-      showToast(message, 'error');
-      return null;
-    }
-  };
-
-  const handleDeleteTemplate = async (id: string) => {
-    try {
-      await deleteTaskTemplate(id);
-      await loadWorkspace(currentViewId);
-      setErrorMessage(null);
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    }
-  };
-
-  const handleImportTaskTemplate = async (taskItemId: string) => {
-    const taskWorkspaceId = selectedTask?.workspaceId ??
-      taskItems.find((taskItem) => taskItem.id === taskItemId)?.workspaceId ??
-      selectedTaskRequestWorkspaceId;
-
-    try {
-      const imported = await importTaskTemplateFromTask(taskItemId, {
-        workspaceId: taskWorkspaceId,
-      });
-
-      setTemplates((currentTemplates) => {
-        const withoutDuplicate = currentTemplates.filter(
-          (template) => template.id !== imported.template.id,
-        );
-
-        return [...withoutDuplicate, imported.template]
-          .sort((first, second) => first.name.localeCompare(second.name));
-      });
-      setImportedTemplateSourceIds((currentIds) =>
-        currentIds.includes(imported.sourceTemplateId)
-          ? currentIds
-          : [...currentIds, imported.sourceTemplateId]);
-      showToast(t('templateImported'));
-      setErrorMessage(null);
-    } catch (error) {
-      const message = getErrorMessage(error);
-      setErrorMessage(message);
-      showToast(message, 'error');
-    }
-  };
-
   const handleSaveStatusOptions = (statuses: StatusOption[]) => {
     const normalizedStatuses = statuses
       .map((status) => ({ name: status.name.trim(), color: status.color }))
@@ -2686,7 +2488,6 @@ function App() {
         onLeaveWorkspaceAccess={handleLeaveWorkspaceAccess}
         onOpenAccount={handleToggleAccount}
         onOpenSettings={handleToggleSettings}
-        onOpenTemplates={handleOpenTemplates}
         onOpenTour={handleOpenTour}
         onRefresh={() => void loadWorkspace(currentViewId, selectedWorkspaceId, { force: true })}
         onResizeStart={handleStartSidebarResize}
@@ -2698,7 +2499,6 @@ function App() {
         lastPingedAt={lastPingedAt}
         savedViews={savedViews}
         sidebarIsCollapsed={sidebarIsCollapsed}
-        templateCount={templates.length}
         syncRoots={syncRoots}
         workspaceAccessIsEnabled={workspaceAccessIsEnabled}
         localDesktopSessionIsActive={localDesktopSessionIsActive}
@@ -2762,14 +2562,6 @@ function App() {
               <span>{t('tourOpen')}</span>
             </a>
           </>
-        ) : mode === 'templates' ? (
-          <TemplatesPage
-            isLoading={isLoadingWorkspace}
-            onDeleteTemplate={handleDeleteTemplate}
-            onSaveTemplate={handleSaveTemplate}
-            templates={templates}
-            t={t}
-          />
         ) : (
           <TaskBoard
             cloudSyncAccount={cloudSyncAccount}
@@ -2779,7 +2571,7 @@ function App() {
             isLoading={isLoadingWorkspace}
             isLoadingDetail={isLoadingDetail}
             isRefreshing={isRefreshingWorkspace}
-            onAddTimelineEntry={handleAddTimelineEntry}
+            onAddTimelineEntry={addNote}
             onArchive={handleArchiveTaskItem}
             onArchiveTaskItems={handleArchiveTaskItems}
             onBeforeTaskNavigation={confirmTaskNavigation}
@@ -2791,10 +2583,9 @@ function App() {
             onCreateTaskShareLink={handleCreateTaskShareLink}
             onCreateTaskShareLinks={handleCreateTaskShareLinks}
             onCreateWorkspaceInvitation={handleCreateWorkspaceInvitation}
-            onDeleteTimelineEntry={handleDeleteTimelineEntry}
+            onDeleteTimelineEntry={deleteNote}
             onDeleteProject={handleDeleteProject}
             onDeleteSubtask={handleDeleteSubtask}
-            onImportTaskTemplate={handleImportTaskTemplate}
             onReopen={handleReopenTaskItem}
             onReopenTaskItems={handleReopenTaskItems}
             onDeleteTaskItemsPermanently={handleDeleteTaskItemsPermanently}
@@ -2802,15 +2593,16 @@ function App() {
             onRevokeWorkspaceInvitation={handleRevokeWorkspaceInvitation}
             onRemoveWorkspaceMember={handleRemoveWorkspaceMember}
             onSelectTaskItem={(id, workspaceId, returnTarget = 'wall') => {
-              if (!confirmTaskNavigation()) {
-                return;
-              }
 
               setSelectedTaskId(id);
               setSelectedTaskWorkspaceId(workspaceId);
               setSelectedTaskReturnTarget(returnTarget);
             }}
             onCloseTaskItem={(destination = 'default') => {
+              if (destination === 'board' && selectedTask && selectedTask.workspaceId !== selectedWorkspaceId) {
+                openWorkspace(selectedTask.workspaceId);
+                return;
+              }
               if (
                 (destination === 'parent' || (
                   destination === 'default' &&
@@ -2829,11 +2621,10 @@ function App() {
               setSelectedTask(null);
               setSelectedTaskReturnTarget('wall');
             }}
-            onUpdateFieldValues={handleUpdateFieldValues}
             onUpdateTaskShareRole={handleUpdateTaskShareRole}
             onUpdateTaskItems={handleUpdateTaskItems}
             onUpdateTaskItem={handleUpdateTaskItem}
-            onUpdateTimelineEntry={handleUpdateTimelineEntry}
+            onUpdateTimelineEntry={updateNote}
             onUnsavedChangesChange={setTaskHasUnsavedChanges}
             onUpdateProject={handleUpdateProject}
             onSyncWorkspaceWithCloud={handleSyncWorkspaceWithCloud}
@@ -2848,8 +2639,6 @@ function App() {
             statusColors={statusColors}
             syncRoot={syncRoots.find((root) => root.localWorkspaceId === workspace?.id) ?? null}
             taskItems={taskItems}
-            templates={templates}
-            importedTemplateSourceIds={importedTemplateSourceIds}
             t={t}
             workspaceInvitations={workspaceInvitations}
             workspaceMembers={workspaceMembers}

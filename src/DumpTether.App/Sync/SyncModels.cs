@@ -122,7 +122,8 @@ public sealed record CloudSyncTaskResponse(
     DateTimeOffset? ArchivedAt,
     IReadOnlyList<CloudSyncFieldValueResponse>? FieldValues = null,
     IReadOnlyList<CloudSyncTimelineEntryResponse>? TimelineEntries = null,
-    Guid? ParentTaskItemId = null);
+    Guid? ParentTaskItemId = null,
+    string? Description = null);
 
 public sealed record CloudSyncCreateWorkspaceRequest(
     string Name,
@@ -142,7 +143,8 @@ public sealed record CloudSyncCreateTaskRequest(
     DateTimeOffset? FollowUpAt,
     IReadOnlyDictionary<Guid, string>? FieldValues = null,
     IReadOnlyList<CloudSyncTimelineEntryRequest>? TimelineEntries = null,
-    Guid? ParentTaskItemId = null);
+    Guid? ParentTaskItemId = null,
+    string? Description = null);
 
 public sealed record CloudSyncUpdateTaskRequest(
     string? Title,
@@ -151,7 +153,8 @@ public sealed record CloudSyncUpdateTaskRequest(
     string? Category,
     string? Color,
     DateTimeOffset? FollowUpAt,
-    IReadOnlyDictionary<Guid, string>? FieldValues = null);
+    IReadOnlyDictionary<Guid, string>? FieldValues = null,
+    string? Description = null);
 
 public sealed record CloudSyncFieldValueResponse(
     Guid FieldDefinitionId,
@@ -162,12 +165,14 @@ public sealed record CloudSyncTimelineEntryResponse(
     Guid Id,
     string? Details,
     DateTimeOffset OccurredAt,
-    IReadOnlyList<CloudSyncFieldValueResponse>? FieldValues = null);
+    IReadOnlyList<CloudSyncFieldValueResponse>? FieldValues = null,
+    bool? IsChecked = null);
 
 public sealed record CloudSyncTimelineEntryRequest(
     Guid ClientGeneratedId,
     string? Note,
-    IReadOnlyDictionary<Guid, string>? FieldValues = null);
+    IReadOnlyDictionary<Guid, string>? FieldValues = null,
+    bool? IsChecked = null);
 
 public sealed record CloudSyncTaskTemplateResponse(
     Guid Id,

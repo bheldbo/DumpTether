@@ -1,0 +1,222 @@
+.notes-panel { min-width: 0; align-content: start; }
+.notes-panel .section-heading { color: #253444; }
+.timeline-form {
+  display: grid;
+  border: 1px solid #bac9d2;
+  border-radius: 8px;
+  background: white;
+  overflow: hidden;
+}
+
+.timeline-form:focus-within {
+  border-color: #18665b;
+  box-shadow: 0 0 0 3px #18665b1a;
+}
+
+.timeline-form textarea {
+  border: 0;
+  outline: none;
+  padding: 12px;
+}
+
+.timeline-form-footer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 4px 8px 6px 12px;
+  background: #f6f9fa;
+}
+
+.timeline-form-footer button {
+  background: #185e55;
+  color: white;
+  border: 0;
+  font-size: .87rem;
+}
+
+.timeline-form-footer button:enabled:hover { background: #124a43; }
+
+.entry-unsaved-copy {
+  color: #9d342f;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.note-edit[data-dirty="true"] textarea { border-color: #18665b; }
+
+.timeline-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.note-entry + .note-entry { border-top: 1px solid #e3eaed; }
+.note-content { grid-column: 1; grid-row: 1; }
+.note-entry-time { grid-column: 2; grid-row: 1; }
+.note-entry .icon-button { width: 38px; height: 38px; }
+.note-entry .note-delete-button { background: transparent; border-color: transparent; }
+@media (hover: none) { .note-entry .note-delete-button { opacity: 1; } }
+
+.note-entry[data-pending-delete="true"] {
+  opacity: 0.72;
+}
+
+.note-entry[data-pending-delete="true"] .note-body,
+.note-entry[data-pending-delete="true"] time {
+  text-decoration: line-through;
+}
+
+.note-delete-cell {
+  min-height: 28px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  align-self: center;
+}
+
+.note-delete-button,
+.note-undo-button,
+.note-confirm-delete {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.note-entry:hover .note-delete-button,
+.note-entry:focus-within .note-delete-button,
+.note-entry[data-pending-delete="true"] .note-undo-button,
+.note-entry:focus-within .note-undo-button,
+.note-confirm-delete {
+  opacity: 1;
+}
+
+.note-confirm-delete {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 138px;
+  color: #7c2d1c;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.note-confirm-delete .icon-button,
+.note-delete-button,
+.note-undo-button {
+  width: 28px;
+  height: 28px;
+}
+
+.note-undo-button {
+  display: inline-grid;
+  place-items: center;
+  color: #315955;
+}
+
+.note-undo-button .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.note-entry-time {
+  min-height: 20px;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.note-entry time,
+.note-entry-time {
+  color: #667586;
+  font-size: 0.78rem;
+}
+
+.note-body {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1f2c39;
+  text-align: left;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.note-body:hover,
+.note-body:focus-visible {
+  color: #184c48;
+  text-decoration: underline;
+}
+
+.note-edit {
+  display: grid;
+  gap: 8px;
+}
+
+.entry-saving-copy {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #22a06b;
+  box-shadow: 0 0 0 3px rgba(34, 160, 107, 0.12);
+  opacity: 0.8;
+}
+
+.note-content,
+.note-checkbox-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.note-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.note-checkbox-option {
+  align-items: center;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.note-content input[type="checkbox"],
+.note-checkbox-option input {
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  accent-color: #18665b;
+  cursor: pointer;
+}
+
+.note-entry[data-checked="true"] .note-body {
+  text-decoration: line-through;
+  color: #546372;
+}
+
+@container task (max-width: 520px) {
+  .task-detail .note-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    align-items: center;
+  }
+  .note-entry-time { grid-column: 1; grid-row: 2; }
+  .note-delete-cell { grid-column: 2; grid-row: 1 / span 2; }
+  .note-entry .note-delete-button { opacity: 1; }
+}

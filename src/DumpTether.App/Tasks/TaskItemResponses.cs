@@ -7,7 +7,9 @@ public sealed record TaskSubtaskPreviewResponse(
     Guid Id,
     string Title,
     string? Status,
-    string? Color);
+    string? Color,
+    int CheckedCount,
+    int CheckboxCount);
 
 public sealed record TaskItemSummaryResponse(
     Guid Id,
@@ -30,7 +32,10 @@ public sealed record TaskItemSummaryResponse(
     Guid? ParentTaskItemId = null,
     int SubtaskCount = 0,
     string? BuiltInTemplateKind = null,
-    IReadOnlyList<TaskSubtaskPreviewResponse>? SubtaskPreviews = null);
+    IReadOnlyList<TaskSubtaskPreviewResponse>? SubtaskPreviews = null,
+    int CheckedCount = 0,
+    int CheckboxCount = 0,
+    string? Description = null);
 
 public sealed record TaskItemDetailResponse(
     Guid Id,
@@ -55,7 +60,10 @@ public sealed record TaskItemDetailResponse(
     Guid? ParentTaskItemId = null,
     int SubtaskCount = 0,
     string? BuiltInTemplateKind = null,
-    IReadOnlyList<TaskSubtaskPreviewResponse>? SubtaskPreviews = null);
+    IReadOnlyList<TaskSubtaskPreviewResponse>? SubtaskPreviews = null,
+    int CheckedCount = 0,
+    int CheckboxCount = 0,
+    string? Description = null);
 
 public sealed record TaskItemViewCountResponse(
     Guid ViewId,
@@ -128,4 +136,5 @@ public sealed record TaskTimelineEntryResponse(
     string? Details,
     DateTimeOffset OccurredAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<FieldValueResponse> FieldValues);
+    IReadOnlyList<FieldValueResponse> FieldValues,
+    bool? IsChecked = null);

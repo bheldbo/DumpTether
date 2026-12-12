@@ -800,6 +800,10 @@ namespace DumpTether.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
                     b.Property<DateTimeOffset?>("FollowUpAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("follow_up_at");
@@ -1007,6 +1011,10 @@ namespace DumpTether.Data.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("details");
+
+                    b.Property<bool?>("IsChecked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_checked");
 
                     b.Property<string>("Kind")
                         .IsRequired()

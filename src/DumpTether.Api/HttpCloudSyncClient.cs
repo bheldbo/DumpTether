@@ -302,7 +302,8 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                 ProjectId: null,
                 request.Category,
                 request.ClientGeneratedId,
-                request.ParentTaskItemId),
+                request.ParentTaskItemId,
+                request.Description),
             cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(request.Status) ||
@@ -335,7 +336,8 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                 new AddTaskTimelineEntryRequest(
                     timelineEntry.Note,
                     BuildFieldValuePayload(timelineEntry.FieldValues),
-                    timelineEntry.ClientGeneratedId),
+                    timelineEntry.ClientGeneratedId,
+                    timelineEntry.IsChecked),
                 cancellationToken);
         }
 
@@ -361,7 +363,8 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                 request.Color,
                 request.FollowUpAt,
                 BuildFieldValuePayload(request.FieldValues),
-                ProjectId: null),
+                ProjectId: null,
+                Description: request.Description),
             cancellationToken);
 
         return MapTask(response);
@@ -598,7 +601,8 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
             taskItem.ArchivedAt,
             FieldValues: [],
             TimelineEntries: [],
-            taskItem.ParentTaskItemId);
+            taskItem.ParentTaskItemId,
+            taskItem.Description);
     }
 
     private static CloudSyncTaskResponse MapTask(TaskItemDetailResponse taskItem)
@@ -632,8 +636,10 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                             value.FieldDefinitionId,
                             value.ValueJson,
                             value.UpdatedAt))
-                        .ToList()))
+                        .ToList(),
+                    entry.IsChecked))
                 .ToList(),
-            taskItem.ParentTaskItemId);
+            taskItem.ParentTaskItemId,
+            taskItem.Description);
     }
 }

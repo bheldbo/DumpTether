@@ -1,12 +1,18 @@
 export type TaskItemListScope = 'Active' | 'Archive' | 'All';
 
-export interface TaskSubtaskPreviewResponse {
+export interface ChecklistCounts {
+  checkedCount: number;
+  checkboxCount: number;
+}
+
+export interface TaskSubtaskPreviewResponse extends ChecklistCounts {
   id: string;
   title: string;
   status: string | null;
   color: string | null;
 }
-export interface TaskItemSummaryResponse {
+export interface TaskItemSummaryResponse extends ChecklistCounts {
+  description: string | null;
   id: string;
   workspaceId: string;
   projectId: string | null;
@@ -146,6 +152,7 @@ export interface FieldValueResponse {
 }
 
 export interface TaskTimelineEntryResponse {
+  isChecked?: boolean | null;
   id: string;
   kind: string;
   summary: string;
@@ -608,6 +615,7 @@ export type FieldValuePrimitive = string | boolean | null;
 export type FieldValueMap = Record<string, FieldValuePrimitive>;
 
 export interface CreateTaskItemRequest {
+  description?: string;
   title: string;
   taskTemplateId?: string | null;
   fieldValues?: FieldValueMap;
@@ -616,6 +624,7 @@ export interface CreateTaskItemRequest {
 }
 
 export interface UpdateTaskItemRequest {
+  description?: string;
   title?: string | null;
   status?: string | null;
   category?: string | null;
@@ -626,11 +635,13 @@ export interface UpdateTaskItemRequest {
 }
 
 export interface AddTaskTimelineEntryRequest {
+  isChecked?: boolean | null;
   note?: string | null;
   fieldValues?: FieldValueMap;
 }
 
 export interface UpdateTaskTimelineEntryRequest {
+  isChecked?: boolean | null;
   note?: string | null;
   fieldValues?: FieldValueMap;
 }

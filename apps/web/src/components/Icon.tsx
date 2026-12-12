@@ -33,7 +33,6 @@ export type IconName =
   | 'status'
   | 'subtasks'
   | 'tag'
-  | 'templates'
   | 'trash'
   | 'undo'
   | 'user'
@@ -76,7 +75,6 @@ const iconPaths: Record<IconName, string> = {
   status: 'M5 7h14M5 12h14M5 17h9',
   subtasks: 'M5 5h5v5H5V5Zm9 9h5v5h-5v-5ZM10 7.5h3a3 3 0 0 1 3 3V14M7.5 10v7a2 2 0 0 0 2 2H14',
   tag: 'M20 10 14 4H5v9l6 6 9-9ZM8 8h.01',
-  templates: 'M4 5h7v7H4V5Zm9 0h7v7h-7V5ZM4 14h7v5H4v-5Zm9 0h7v5h-7v-5Z',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   undo: 'M9 7 4 12l5 5M4 12h10a5 5 0 1 1-3.5 8.5',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',

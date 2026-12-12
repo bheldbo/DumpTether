@@ -1,8 +1,8 @@
 import {
   type KeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -14,8 +14,10 @@ import {
   formatRelativeDate,
   toDateInputValue,
 } from '../../appUtils';
-import { FieldEditorList, FieldValueList } from '../../fieldRenderers';
-import { toFieldValueMap } from '../../fieldValues';
+import { TaskDescription } from './TaskDescription';
+import { ChecklistProgress } from '../../components/ChecklistProgress';
+import type { NoteActions } from '../timeline/useTaskNotes';
+import { FieldValueList } from '../../fieldRenderers';
 import { type Translate } from '../../localization';
 import {
   getContextChipStyle,
@@ -26,7 +28,6 @@ import {
   joinTaskCategories,
   splitTaskCategories,
 } from '../../taskUtils';
-import { withDefaultFieldValues } from '../../templateFieldUtils';
 import { TimelinePanel } from '../timeline/TimelinePanel';
 import { SubtaskWall } from './subtasks/SubtaskWall';
 import { DeleteSubtaskDialog } from './TaskDialogs';
@@ -35,7 +36,6 @@ import { CategoryMultiSelect } from './CategoryMultiSelect';
 import type {
   CreateTaskShareRequest,
   CreateTaskItemRequest,
-  FieldValueMap,
   ProjectResponse,
   TaskItemDetailResponse,
   TaskItemSummaryResponse,
@@ -44,12 +44,12 @@ import type {
   UpdateTaskShareRequest,
 } from '../../types';
 
-interface TaskDetailProps {
+interface TaskDetailProps extends NoteActions {
+  readOnly: boolean;
   canCreateSubtasks: boolean;
   canManageSharing: boolean;
   canDeleteSubtask: boolean;
   colorOptions: string[];
-  onAddTimelineEntry: (note: string, fieldValues?: FieldValueMap) => Promise<void>;
   onCreateSubtask: (requestBody: CreateTaskItemRequest) => Promise<TaskItemDetailResponse>;
   onListSubtasks: () => Promise<TaskItemSummaryResponse[]>;
   onOpenSubtask: (taskItem: TaskItemSummaryResponse) => void;
@@ -68,19 +68,13 @@ interface TaskDetailProps {
   onQueueDeleteTimelineEntry: (entryId: string) => void;
   onRevokeTaskShare: (taskItemId: string, shareId: string) => Promise<void>;
   onUndoDeleteTimelineEntry: (entryId: string) => void;
-  onUpdateFieldValues: (fieldValues: FieldValueMap) => Promise<void>;
   onUpdateTaskItem: (requestBody: UpdateTaskItemRequest) => Promise<void>;
-  onImportTemplate: () => Promise<void>;
   onUpdateTaskShareRole: (
     taskItemId: string,
     shareId: string,
     requestBody: UpdateTaskShareRequest,
   ) => Promise<TaskItemDetailResponse>;
-  onUpdateTimelineEntry: (
-    entryId: string,
-    note: string | null,
-    fieldValues?: FieldValueMap,
-  ) => Promise<void>;
+
   pendingDeletedNoteIds: string[];
   projects: ProjectResponse[];
   statusOptions: string[];
@@ -88,11 +82,11 @@ interface TaskDetailProps {
   workspaceName: string;
   parentTaskTitle: string | null;
   t: Translate;
-  templateCanBeImported: boolean;
   taskItem: TaskItemDetailResponse;
 }
 
 export function TaskDetail({
+  readOnly,
   canCreateSubtasks,
   canManageSharing,
   canDeleteSubtask,
@@ -113,9 +107,7 @@ export function TaskDetail({
   onQueueDeleteTimelineEntry,
   onRevokeTaskShare,
   onUndoDeleteTimelineEntry,
-  onUpdateFieldValues,
   onUpdateTaskItem,
-  onImportTemplate,
   onUpdateTaskShareRole,
   onUpdateTimelineEntry,
   pendingDeletedNoteIds,
@@ -125,39 +117,25 @@ export function TaskDetail({
   workspaceName,
   parentTaskTitle,
   t,
-  templateCanBeImported,
   taskItem,
 }: TaskDetailProps) {
   const closeLabel = taskItem.parentTaskItemId ? t('back') : t('backToWall');
   const [reopenNote, setReopenNote] = useState('');
   const [deleteDialogIsOpen, setDeleteDialogIsOpen] = useState(false);
-  const [fieldDraft, setFieldDraft] = useState<FieldValueMap>({});
-  const [isSavingFields, setIsSavingFields] = useState(false);
   const [subtasks, setSubtasks] = useState<TaskItemSummaryResponse[]>([]);
   const [subtasksAreLoading, setSubtasksAreLoading] = useState(true);
   const [subtaskError, setSubtaskError] = useState<string | null>(null);
   const onListSubtasksRef = useRef(onListSubtasks);
-  const fieldSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedFieldDraftRef = useRef('');
-  const headerFields = useMemo(
-    () => taskItem.template?.fields.filter((field) => field.scope === 'Header') ?? [],
-    [taskItem.template],
-  );
-  const entryFields = useMemo(
-    () => taskItem.template?.fields.filter((field) => field.scope === 'Entry') ?? [],
-    [taskItem.template],
-  );
+  const dirty = useRef({ description: false, notes: false });
+  const reportNotes = useCallback((value: boolean) => {
+    dirty.current.notes = value;
+    onUnsavedChangesChange(value || dirty.current.description);
+  }, [onUnsavedChangesChange]);
+  useEffect(() => () => onUnsavedChangesChange(false), [onUnsavedChangesChange]);
 
-  useEffect(() => {
-    setReopenNote('');
-    const nextFieldDraft = toFieldValueMap(taskItem.fieldValues);
-    setFieldDraft(nextFieldDraft);
-    lastSavedFieldDraftRef.current = JSON.stringify(
-      withDefaultFieldValues(headerFields, nextFieldDraft),
-    );
-  }, [taskItem, headerFields]);
-
-  const headerFieldsCanBeEdited = !taskItem.archivedAt && headerFields.length > 0;
+  const legacyFields = taskItem.template?.fields.filter((field) => field.scope === 'Header' &&
+    taskItem.builtInTemplateKind !== 'Basic' &&
+    taskItem.fieldValues.some((value) => value.fieldDefinitionId === field.id)) ?? [];
 
   useEffect(() => {
     onListSubtasksRef.current = onListSubtasks;
@@ -186,86 +164,61 @@ export function TaskDetail({
     void loadSubtasks();
   }, [loadSubtasks, taskItem.id, taskItem.lastTouchedAt, taskItem.parentTaskItemId]);
 
-  useEffect(() => {
-    if (!headerFieldsCanBeEdited) {
-      return undefined;
-    }
-
-    const nextFieldValues = withDefaultFieldValues(headerFields, fieldDraft);
-    const serializedValues = JSON.stringify(nextFieldValues);
-
-    if (serializedValues === lastSavedFieldDraftRef.current) {
-      return undefined;
-    }
-
-    if (fieldSaveTimerRef.current) {
-      clearTimeout(fieldSaveTimerRef.current);
-    }
-
-    fieldSaveTimerRef.current = setTimeout(() => {
-      setIsSavingFields(true);
-      void onUpdateFieldValues(nextFieldValues)
-        .then(() => {
-          lastSavedFieldDraftRef.current = serializedValues;
-        })
-        .finally(() => {
-          setIsSavingFields(false);
-        });
-    }, 500);
-
-    return () => {
-      if (fieldSaveTimerRef.current) {
-        clearTimeout(fieldSaveTimerRef.current);
-      }
-    };
-  }, [fieldDraft, headerFields, headerFieldsCanBeEdited, onUpdateFieldValues]);
+  const checkedPending = taskItem.timelineEntries.filter((entry) =>
+    entry.isChecked != null && pendingDeletedNoteIds.includes(entry.id));
 
   return (
-    <section className="task-detail" aria-label="Task detail">
-      <nav className="task-detail-breadcrumb" aria-label={t('taskPath')}>
+    <section className="task-detail" aria-label={taskItem.title}>
+      <header className="task-detail-header focused-header" style={getTaskCardStyle(taskItem.color)}>
+        <button
+          className="header-back-target"
+          aria-label={closeLabel}
+          title={closeLabel}
+          type="button"
+          onClick={() => void onClose()}
+        >
+          <Icon name="back" />
+          <span>{closeLabel}</span>
+        </button>
+        <nav className="task-detail-breadcrumb" aria-label={t('taskPath')}>
           <button onClick={() => void onOpenBoard()} type="button">{workspaceName}</button>
           <span aria-hidden="true">›</span>
-          {taskItem.parentTaskItemId ? (
+          {taskItem.parentTaskItemId && (
             <>
               <button onClick={() => void onOpenParent()} type="button">
-                {parentTaskTitle ?? t('subtaskOf')}
+                {parentTaskTitle ?? t('backToParent')}
               </button>
               <span aria-hidden="true">›</span>
             </>
-          ) : null}
-          <strong>{taskItem.title}</strong>
-          {templateCanBeImported ? (
-            <button
-              className="task-detail-import-link"
-              onClick={() => void onImportTemplate()}
-              title={t('importTemplateHelp')}
-              type="button"
-            >
-              {t('importTemplate')}
-            </button>
-          ) : null}
-      </nav>
-      <div
-        className="detail-header task-detail-header"
-        style={getTaskCardStyle(taskItem.color)}
-      >
-        <button
-          className="icon-button task-detail-back-button"
-          onClick={() => void onClose()}
-          title={closeLabel}
-          type="button"
-        >
-          <Icon name="back" />
-          <span className="sr-only">{closeLabel}</span>
-        </button>
+          )}
+          <strong aria-current="page">{taskItem.title}</strong>
+        </nav>
         <TaskHeaderEditor
+          readOnly={readOnly || Boolean(taskItem.archivedAt)}
           onUpdateTaskItem={onUpdateTaskItem}
           projects={projects}
           statusOptions={statusOptions}
           statusColors={statusColors}
           t={t}
           taskItem={taskItem}
-        />
+        >
+          <div className="task-context">
+            <TaskDescription
+              description={taskItem.description}
+              readOnly={readOnly || Boolean(taskItem.archivedAt)}
+              onSave={(description) => onUpdateTaskItem({ description })}
+              onDirty={(value) => {
+                dirty.current.description = value;
+                onUnsavedChangesChange(value || dirty.current.notes);
+              }}
+              t={t}
+            />
+            <ChecklistProgress counts={{
+              checkedCount: taskItem.checkedCount - checkedPending.filter((entry) => entry.isChecked).length,
+              checkboxCount: taskItem.checkboxCount - checkedPending.length,
+            }} t={t} />
+          </div>
+        </TaskHeaderEditor>
 
         <div className="detail-actions">
           <TaskSyncIndicator
@@ -273,7 +226,7 @@ export function TaskDetail({
             syncState={taskItem.syncState}
             t={t}
           />
-          {!taskItem.archivedAt ? (
+          {!readOnly && !taskItem.archivedAt ? (
             <ColorPickerPopover
               color={taskItem.color ?? ''}
               colorOptions={colorOptions}
@@ -283,10 +236,12 @@ export function TaskDetail({
               t={t}
             />
           ) : null}
-          {taskItem.parentTaskItemId ? (
+          {readOnly ? null : taskItem.parentTaskItemId ? (
             canDeleteSubtask ? (
               <button
                 className="danger-action"
+                aria-label={t('deleteSubtask')}
+                title={t('deleteSubtask')}
                 onClick={() => setDeleteDialogIsOpen(true)}
                 type="button"
               >
@@ -303,17 +258,19 @@ export function TaskDetail({
               }}
             >
               <input
-                aria-label="Reopen note"
+                aria-label={t('unarchiveNote')}
                 onChange={(event) => setReopenNote(event.target.value)}
-                placeholder="Optional reopen note"
+                placeholder={t('unarchiveNote')}
                 type="text"
                 value={reopenNote}
               />
-              <button type="submit">Reopen</button>
+              <button type="submit">{t('reopenTask')}</button>
             </form>
           ) : (
             <button
               className="secondary-action"
+              aria-label={t('archiveAction')}
+              title={t('archiveAction')}
               onClick={() => void onArchive()}
               type="button"
             >
@@ -321,6 +278,10 @@ export function TaskDetail({
               <span>{t('archiveAction')}</span>
             </button>
           )}
+        </div>
+        <div className="task-dates">
+          <span>{t('created')} {formatFullDate(taskItem.createdAt)}</span>
+          <span>{t('lastUpdated')} {formatRelativeDate(taskItem.lastTouchedAt)}</span>
         </div>
         {canManageSharing ? (
           <div className="task-detail-share-corner">
@@ -333,17 +294,18 @@ export function TaskDetail({
             />
           </div>
         ) : null}
-      </div>
+      </header>
 
       {!taskItem.parentTaskItemId ? (
         <SubtaskWall
+          t={t}
           accentColor={taskItem.color}
-          canCreate={canCreateSubtasks && !taskItem.archivedAt}
+          canCreate={canCreateSubtasks && !readOnly && !taskItem.archivedAt}
           error={subtaskError}
           isLoading={subtasksAreLoading}
           onCreate={async (requestBody) => {
             const created = await onCreateSubtask(requestBody);
-            setSubtasks((current) => [created, ...current]);
+            setSubtasks((current) => [created, ...current.filter((item) => item.id !== created.id)]);
           }}
           onOpenSubtask={onOpenSubtask}
           onRetry={() => void loadSubtasks()}
@@ -358,7 +320,7 @@ export function TaskDetail({
             errorMessage: t('subtaskCreateFailed'),
             createErrorMessage: t('subtaskCreateFailed'),
             retryLabel: t('retrySync'),
-            formatNoteCount: (count) => `${count} ${t('noteCount')}`,
+            formatNoteCount: (count) => `${count} ${t(count === 1 ? 'note' : 'noteCount')}`,
             formatSubtaskCount: (count) => `${count} ${t('subtaskCount')}`,
             formatUpdatedAt: formatRelativeDate,
           }}
@@ -366,46 +328,9 @@ export function TaskDetail({
         />
       ) : null}
 
-      {headerFields.length > 0 ? (
-        <section
-          className="task-header-fields-section"
-          style={getTaskCardStyle(taskItem.color)}
-        >
-          <div className="task-header-fields-toolbar">
-            <span className="section-heading-actions">
-              {isSavingFields ? (
-                <span
-                  aria-label={t('saving')}
-                  className="fields-saving saving-copy"
-                  data-state="saving"
-                  role="status"
-                  title={t('saving')}
-                />
-              ) : null}
-            </span>
-          </div>
-
-          {headerFieldsCanBeEdited ? (
-            <FieldEditorList
-              fields={headerFields}
-              layoutRows={taskItem.template?.layout.header ?? []}
-              onChange={(fieldId, value) =>
-                setFieldDraft((currentValues) => ({
-                  ...currentValues,
-                  [fieldId]: value,
-                }))
-              }
-              values={fieldDraft}
-            />
-          ) : headerFields.length > 0 ? (
-            <FieldValueList
-              fields={headerFields}
-              fieldValues={taskItem.fieldValues}
-              layoutRows={taskItem.template?.layout.header ?? []}
-            />
-          ) : null}
-        </section>
-      ) : null}
+      {legacyFields.length > 0 && (
+        <FieldValueList fields={legacyFields} fieldValues={taskItem.fieldValues} />
+      )}
 
       {deleteDialogIsOpen ? (
         <DeleteSubtaskDialog
@@ -419,16 +344,15 @@ export function TaskDetail({
         />
       ) : null}
       <TimelinePanel
-        entryFields={entryFields}
-        entryLayoutRows={taskItem.template?.layout.entry ?? []}
+        task={taskItem}
+        readOnly={readOnly || Boolean(taskItem.archivedAt)}
         onAddTimelineEntry={onAddTimelineEntry}
-        onDirtyChange={onUnsavedChangesChange}
+        onDirtyChange={reportNotes}
         onQueueDeleteTimelineEntry={onQueueDeleteTimelineEntry}
         onUndoDeleteTimelineEntry={onUndoDeleteTimelineEntry}
         onUpdateTimelineEntry={onUpdateTimelineEntry}
         pendingDeletedNoteIds={pendingDeletedNoteIds}
         t={t}
-        timelineEntries={taskItem.timelineEntries}
       />
 
     </section>
@@ -436,6 +360,8 @@ export function TaskDetail({
 }
 
 function TaskHeaderEditor({
+  children,
+  readOnly,
   onUpdateTaskItem,
   projects,
   statusOptions,
@@ -443,6 +369,8 @@ function TaskHeaderEditor({
   t,
   taskItem,
 }: {
+  children: ReactNode;
+  readOnly: boolean;
   onUpdateTaskItem: (requestBody: UpdateTaskItemRequest) => Promise<void>;
   projects: ProjectResponse[];
   statusOptions: string[];
@@ -589,23 +517,19 @@ function TaskHeaderEditor({
     }
   };
 
-  if (taskItem.archivedAt) {
+  if (readOnly) {
     return (
       <div className="task-header-editor">
-        <p className="detail-kicker">{t('archivedTask')}</p>
+        {taskItem.parentTaskItemId && <span className="subtask-kicker">{t('subtask')}</span>}
+        {taskItem.archivedAt && <p className="detail-kicker">{t('archivedTask')}</p>}
         <h2>{taskItem.title}</h2>
+        {children}
         <div className="task-header-fields">
-          <span>{t('created')}: {formatFullDate(taskItem.createdAt)}</span>
-          <span title={`${t('lastUpdated')}: ${formatRelativeDate(taskItem.lastTouchedAt)}`}>
-            {t('lastUpdated')}: {formatRelativeDate(taskItem.lastTouchedAt)}
-          </span>
-          <span
-            style={getContextChipStyle(
-              taskItem.status ? statusColors[taskItem.status] ?? null : null,
-            )}
-          >
-            {t('status')}: {taskItem.status ?? t('noStatus')}
-          </span>
+          {taskItem.status && (
+            <span style={getContextChipStyle(statusColors[taskItem.status] ?? null)}>
+              {taskItem.status}
+            </span>
+          )}
           {splitTaskCategories(taskItem.category).length > 0 ? (
             splitTaskCategories(taskItem.category).map((categoryName) => {
               const project = projects.find((candidate) =>
@@ -617,10 +541,8 @@ function TaskHeaderEditor({
                 </span>
               );
             })
-          ) : (
-            <span>{t('category')}: {t('noCategory')}</span>
-          )}
-          <span>{t('followUpDate')}: {taskItem.followUpAt ? formatFullDate(taskItem.followUpAt) : t('noFollowUp')}</span>
+          ) : null}
+          {taskItem.followUpAt && <span>{t('followUp')} · {formatFullDate(taskItem.followUpAt)}</span>}
         </div>
       </div>
     );
@@ -628,7 +550,7 @@ function TaskHeaderEditor({
 
   return (
     <div className="task-header-editor">
-      <p className="detail-kicker">{t('activeTask')}</p>
+      {taskItem.parentTaskItemId && <span className="subtask-kicker">{t('subtask')}</span>}
       <div className="task-title-row task-title-display-row">
         {editingField === 'title' ? (
           <input
@@ -658,11 +580,8 @@ function TaskHeaderEditor({
           </button>
         )}
       </div>
+      {children}
       <div className="task-header-fields">
-        <span>{t('created')}: {formatFullDate(taskItem.createdAt)}</span>
-        <span title={`${t('lastUpdated')}: ${formatRelativeDate(taskItem.lastTouchedAt)}`}>
-          {t('lastUpdated')}: {formatRelativeDate(taskItem.lastTouchedAt)}
-        </span>
         {editingField === 'status' ? (
           <select
             aria-label={t('status')}
@@ -684,6 +603,8 @@ function TaskHeaderEditor({
         ) : (
           <button
             className="task-meta-chip"
+            data-empty={!taskItem.status}
+            title={t('status')}
             style={getContextChipStyle(taskItem.status ? statusColors[taskItem.status] ?? null : null)}
             onClick={(event) => {
               event.stopPropagation();
@@ -691,7 +612,7 @@ function TaskHeaderEditor({
             }}
             type="button"
           >
-            {t('status')}: {taskItem.status ?? t('noStatus')}
+            {taskItem.status || t('status')}
           </button>
         )}
         {editingField === 'category' ? (
@@ -718,6 +639,8 @@ function TaskHeaderEditor({
         ) : (
           <button
             className="task-meta-chip"
+            data-empty={!taskItem.category}
+            title={t('category')}
             onClick={(event) => {
               event.stopPropagation();
               setEditingField('category');
@@ -725,7 +648,7 @@ function TaskHeaderEditor({
             style={getContextChipStyle(displayedProject?.color ?? null)}
             type="button"
           >
-            {t('category')}: {displayedCategoryLabel}
+            {taskItem.category ? displayedCategoryLabel : t('category')}
           </button>
         )}
         {editingField === 'followUp' ? (
@@ -743,6 +666,8 @@ function TaskHeaderEditor({
         ) : (
           <button
             className="task-meta-chip follow-up-chip"
+            data-empty={!taskItem.followUpAt}
+            title={t('followUpDate')}
             data-tone={getFollowUpTone(taskItem.followUpAt)}
             onClick={(event) => {
               event.stopPropagation();
@@ -750,7 +675,7 @@ function TaskHeaderEditor({
             }}
             type="button"
           >
-            {t('followUpDate')}: {taskItem.followUpAt ? formatFullDate(taskItem.followUpAt) : t('noFollowUp')}
+            {taskItem.followUpAt ? formatFullDate(taskItem.followUpAt) : t('followUp')}
           </button>
         )}
         {saveState !== 'idle' ? (

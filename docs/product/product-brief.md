@@ -2,7 +2,7 @@
 
 ## Status
 
-Owner-confirmed direction as of July 2026.
+Owner-confirmed direction as of December 2026.
 
 ## Product
 
@@ -17,8 +17,9 @@ User
   -> Boards
       -> Tasks
           -> Categories
-          -> Structured fields
-          -> Structured entries
+          -> Optional description
+          -> Text notes with optional checkboxes
+          -> Subtasks
 ```
 
 A task belongs to one board and may have multiple categories. Projects are
@@ -34,10 +35,10 @@ Users can:
 
 - capture a task with little ceremony
 - scan tasks as colored units on a board
-- add compact notes or template-defined structured entries
-- start from one protected `Basic Task` template with a task-level description
+- add a description, text notes and individual checkbox notes without choosing a template
+- see combined progress for the task and its subtasks on the wall
 - create compact subtasks inside a parent task when a task needs smaller pieces
-- organize with categories, status, color, follow-up dates, and custom fields
+- organize with categories, status, color and follow-up dates
 - filter temporarily or reuse a personal filter
 - archive without losing useful history
 - work locally without an account on supported native clients

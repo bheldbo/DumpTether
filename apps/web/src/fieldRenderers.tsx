@@ -29,12 +29,7 @@ export function FieldValueList({ fields, fieldValues, layoutRows: storedLayoutRo
   const layoutRows = getTemplateLayoutRows(fields, storedLayoutRows);
 
   if (fields.length === 0) {
-    return (
-      <p className="empty-copy">
-        No structured fields yet. Template fields will appear here when they are
-        added.
-      </p>
-    );
+    return null;
   }
 
   return (
@@ -67,7 +62,7 @@ export function FieldEditorList({
   onChange,
 }: FieldEditorListProps) {
   if (fields.length === 0) {
-    return <p className="empty-copy">This template has no custom fields.</p>;
+    return null;
   }
 
   const layoutRows = getTemplateLayoutRows(fields, storedLayoutRows);

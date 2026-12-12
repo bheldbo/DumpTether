@@ -362,6 +362,7 @@ function uniqueEmails(values: string[]) {
 function taskMatchesText(taskItem: TaskItemSummaryResponse, text: string) {
   return [
     taskItem.title,
+    taskItem.description,
     taskItem.status,
     taskItem.category,
     taskItem.latestTimelineEntry?.details,

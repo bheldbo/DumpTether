@@ -1,3 +1,5 @@
+import { ChecklistProgress } from '../../../components/ChecklistProgress';
+import type { Translate } from '../../../localization';
 import {
   type CSSProperties,
   type FormEvent,
@@ -29,6 +31,7 @@ export interface SubtaskWallStrings {
 }
 
 export interface SubtaskWallProps {
+  t: Translate;
   accentColor?: string | null;
   parentTaskItemId: string;
   subtasks: readonly TaskItemSummaryResponse[];
@@ -46,6 +49,7 @@ export interface SubtaskWallProps {
 }
 
 export function SubtaskWall({
+  t,
   accentColor,
   parentTaskItemId,
   subtasks,
@@ -142,6 +146,17 @@ export function SubtaskWall({
         {isLoading && subtasks.length > 0 ? (
           <span className="subtask-wall__quiet-spinner" aria-hidden="true" />
         ) : null}
+        {canCreate && !composerIsOpen && !hasLoadError && !(isLoading && !subtasks.length) && (
+          <button
+            type="button"
+            className="subtask-wall__add-card"
+            onClick={() => setComposerIsOpen(true)}
+            aria-label={strings.createButtonLabel}
+            title={strings.createButtonLabel}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
       </header>
 
       {createError ? (
@@ -192,6 +207,7 @@ export function SubtaskWall({
                     {subtask.latestTimelineEntry.details ?? subtask.latestTimelineEntry.summary}
                   </span>
                 ) : null}
+                <ChecklistProgress counts={subtask} t={t} />
                 <span className="subtask-wall__card-meta">
                   <span>
                     <Icon name="clock" />
@@ -208,7 +224,7 @@ export function SubtaskWall({
             );
           })}
           {canCreate ? (
-            composerIsOpen ? (
+            composerIsOpen && (
               <form
                 className="subtask-wall__composer-card"
                 onSubmit={handleSubmit}
@@ -237,16 +253,6 @@ export function SubtaskWall({
                   )}
                 </button>
               </form>
-            ) : (
-              <button
-                type="button"
-                className="subtask-wall__add-card"
-                onClick={() => setComposerIsOpen(true)}
-                aria-label={strings.createButtonLabel}
-                title={strings.createButtonLabel}
-              >
-                <Icon name="plus" />
-              </button>
             )
           ) : subtasks.length === 0 ? (
             <div className="subtask-wall__state subtask-wall__state--empty">

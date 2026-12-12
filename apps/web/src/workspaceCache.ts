@@ -3,7 +3,6 @@ import type {
   SavedViewResponse,
   SyncRootResponse,
   TaskItemSummaryResponse,
-  TaskTemplateDetailResponse,
   WorkspaceInvitationResponse,
   WorkspaceMemberResponse,
   WorkspaceResponse,
@@ -16,7 +15,6 @@ export interface CachedWorkspaceSnapshot {
   savedViews: SavedViewResponse[];
   taskColorOptions: string[];
   taskItems: TaskItemSummaryResponse[];
-  templates: TaskTemplateDetailResponse[];
   syncRoots: SyncRootResponse[];
   viewCounts: Record<string, number>;
   workspace: WorkspaceResponse | null;
@@ -28,7 +26,7 @@ export interface CachedWorkspaceSnapshot {
 const workspaceSnapshotMemoryCache = new Map<string, CachedWorkspaceSnapshot>();
 
 export function buildWorkspaceCacheKey(workspaceId: string, viewId: string, userId: string) {
-  return `dumptether.cache.${userId}.${workspaceId}.${viewId}`;
+  return `dumptether.cache.v2.${userId}.${workspaceId}.${viewId}`;
 }
 
 export function readCachedWorkspaceSnapshot(key: string): CachedWorkspaceSnapshot | null {

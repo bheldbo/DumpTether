@@ -61,7 +61,8 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
             .Where(taskItem => taskItem.WorkspaceId == query.WorkspaceId)
             .ToListAsync(cancellationToken);
 
-        return SortTaskItems(candidates.Where(taskItem => MatchesQuery(taskItem, query)), query)
+        var roots = candidates.Where(task => !task.ParentTaskItemId.HasValue).ToDictionary(task => task.Id);
+        return SortTaskItems(candidates.Where(taskItem => MatchesQuery(taskItem, query, roots)), query)
             .ThenBy(taskItem => taskItem.Title)
             .ToList();
     }
@@ -89,9 +90,10 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
                 .Where(taskItem => taskItem.WorkspaceId == workspaceGroup.Key)
                 .ToListAsync(cancellationToken);
 
+            var roots = candidates.Where(task => !task.ParentTaskItemId.HasValue).ToDictionary(task => task.Id);
             foreach (var item in workspaceGroup)
             {
-                counts[item.Key] = candidates.Count(taskItem => MatchesQuery(taskItem, item.Value));
+                counts[item.Key] = candidates.Count(taskItem => MatchesQuery(taskItem, item.Value, roots));
             }
         }
 
@@ -594,9 +596,9 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
             .AsNoTracking()
             .Where(template =>
                 template.OwnerUserId == ownerUserId &&
-                template.DeletedAt == null)
-            .OrderByDescending(template => template.Name == "Basic Task")
-            .ThenBy(template => template.Name)
+                template.DeletedAt == null &&
+                template.BuiltInKind == TaskTemplateBuiltInKind.Basic)
+            .OrderBy(template => template.Id)
             .FirstOrDefaultAsync(cancellationToken);
     }
 
@@ -615,16 +617,18 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
         };
     }
 
-    private static bool MatchesQuery(TaskItem taskItem, TaskItemQuery query)
+    private static bool MatchesQuery(TaskItem taskItem, TaskItemQuery query, IReadOnlyDictionary<Guid, TaskItem> roots)
     {
+        var shareRoot = taskItem.ParentTaskItemId is Guid parentId ? roots.GetValueOrDefault(parentId) : taskItem;
         return MatchesHierarchy(taskItem, query) &&
             MatchesProject(taskItem, query.ProjectId) &&
-            MatchesSharedAccess(taskItem, query) &&
+            shareRoot is not null &&
+            MatchesSharedAccess(shareRoot, query) &&
             MatchesArchive(taskItem, query.ArchiveFilter) &&
             MatchesStatus(taskItem, query.Status) &&
             MatchesCategory(taskItem, query.Category) &&
             MatchesColor(taskItem, query.Color) &&
-            MatchesSharedWith(taskItem, query) &&
+            MatchesSharedWith(shareRoot, query) &&
             MatchesFollowUp(taskItem, query.FollowUpFilter, query.Now) &&
             MatchesNotViewedSince(taskItem, query.NotViewedSinceDays, query.Now) &&
             MatchesNotTouchedSince(taskItem, query.NotTouchedSinceDays, query.Now) &&
@@ -710,11 +714,14 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
 
     private static bool MatchesSharedAccess(TaskItem taskItem, TaskItemQuery query)
     {
-        if (!query.SharedAccessUserId.HasValue ||
-            !query.LimitToSharedAccess ||
-            string.IsNullOrWhiteSpace(query.SharedAccessNormalizedEmail))
+        if (!query.LimitToSharedAccess)
         {
             return true;
+        }
+
+        if (!query.SharedAccessUserId.HasValue || string.IsNullOrWhiteSpace(query.SharedAccessNormalizedEmail))
+        {
+            return false;
         }
 
         return taskItem.Shares.Any(share =>
@@ -805,6 +812,7 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
         }
 
         return ContainsText(taskItem.Title, text) ||
+            ContainsText(taskItem.Description, text) ||
             ContainsText(taskItem.Status, text) ||
             ContainsText(taskItem.Category, text) ||
             ContainsText(taskItem.Color, text) ||

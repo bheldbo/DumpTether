@@ -1,5 +1,5 @@
 import type { CreateTaskItemRequest } from '../../types';
 
-export type CreateTaskItemOptions = Partial<CreateTaskItemRequest> & {
+export type CreateTaskItemOptions = Pick<CreateTaskItemRequest, 'projectId' | 'category'> & {
   workspaceId?: string | null;
 };

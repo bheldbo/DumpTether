@@ -116,7 +116,7 @@ public sealed class TaskItemsApiTests
         var boardTasks = (await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks"))!;
         var parentSummary = Assert.Single(boardTasks, task => task.Id == parent.Id);
         Assert.Equal(4, parentSummary.SubtaskCount);
-        Assert.Equal(3, parentSummary.SubtaskPreviews!.Count);
+        Assert.Equal(4, parentSummary.SubtaskPreviews!.Count);
 
         var deleteResponse = await client.DeleteAsync(
             $"/api/tasks/{parent.Id}/subtasks/{childIds[0]}");
@@ -132,6 +132,54 @@ public sealed class TaskItemsApiTests
             $"/api/tasks/{parent.Id}/subtasks"))!;
         Assert.Equal(3, remaining.Count);
     }
+    [Fact]
+    public async Task ChecklistProgress_IncludesAllChildrenAndSurvivesEditsAndDeletion()
+    {
+        using var factory = new DumpTetherApiFactory();
+        using var client = factory.CreateClient();
+        var parent = await CreateTaskItemAsync(client, "Pack gear");
+        var parentUrl = $"/api/tasks/{parent.Id}";
+        var childResponse = await client.PostAsJsonAsync(parentUrl + "/subtasks",
+            new CreateTaskItemRequest("Camera bag", Description: "Use the padded case"));
+        childResponse.EnsureSuccessStatusCode();
+        var child = (await childResponse.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!;
+        Assert.Equal("Use the padded case", child.Description);
+        var childUrl = $"/api/tasks/{child.Id}";
+        var checkboxId = Guid.NewGuid();
+        var add = new AddTaskTimelineEntryRequest("Lenses", ClientGeneratedId: checkboxId, IsChecked: false);
+        (await client.PostAsJsonAsync(childUrl + "/timeline", add)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(childUrl + "/timeline", add)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(parentUrl + "/timeline", new { note = "Weather looks good" }))
+            .EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(parentUrl + "/timeline", new { note = "Tickets", isChecked = true }))
+            .EnsureSuccessStatusCode();
+        var wall = (await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks"))!;
+        var card = Assert.Single(wall, item => item.Id == parent.Id);
+        Assert.Equal((1, 2), (card.CheckedCount, card.CheckboxCount));
+        Assert.Equal((0, 1), (card.SubtaskPreviews![0].CheckedCount, card.SubtaskPreviews[0].CheckboxCount));
+
+        var checkUrl = childUrl + $"/timeline/{checkboxId}";
+        (await client.PatchAsJsonAsync(checkUrl, new { isChecked = true })).EnsureSuccessStatusCode();
+        var edited = await client.PatchAsJsonAsync(checkUrl, new { note = "Lenses and caps" });
+        edited.EnsureSuccessStatusCode();
+        var editedTask = (await edited.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!;
+        Assert.True(Assert.Single(editedTask.TimelineEntries, e => e.Id == checkboxId).IsChecked);
+        var changed = await client.PatchAsJsonAsync(parentUrl, new { description = "Travel light" });
+        changed.EnsureSuccessStatusCode();
+        var detail = (await changed.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!;
+        Assert.Equal((2, 2), (detail.CheckedCount, detail.CheckboxCount));
+        Assert.Equal("Travel light", detail.Description);
+        Assert.Null(detail.Status);
+        var cleared = await client.PatchAsJsonAsync(parentUrl, new { description = "" });
+        cleared.EnsureSuccessStatusCode();
+        Assert.Null((await cleared.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!.Description);
+        (await client.DeleteAsync(checkUrl)).EnsureSuccessStatusCode();
+        var afterDelete = (await client.GetFromJsonAsync<TaskItemDetailResponse>(parentUrl))!;
+        Assert.Equal((1, 1), (afterDelete.CheckedCount, afterDelete.CheckboxCount));
+        var blank = await client.PostAsJsonAsync(childUrl + "/timeline", new { note = " ", isChecked = false });
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+    }
+
     [Fact]
     public async Task Subtasks_RejectNestedChildren()
     {
@@ -166,15 +214,16 @@ public sealed class TaskItemsApiTests
         var parent = await CreateTaskItemAsync(client, "Release checklist");
         var childResponse = await client.PostAsJsonAsync(
             $"/api/tasks/{parent.Id}/subtasks",
-            new CreateTaskItemRequest("Publish packages"));
+            new CreateTaskItemRequest("Publish packages", Description: "Ship stable packages"));
         childResponse.EnsureSuccessStatusCode();
         var child = (await childResponse.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!;
 
+        await PostTimelineEntryAsync(client, child.Id, new { note = "Publish", isChecked = true });
         var copyResponse = await client.PostAsJsonAsync(
             "/api/tasks/copy",
             new CopyTaskItemsRequest(
                 [parent.Id],
-                parent.WorkspaceId));
+                parent.WorkspaceId, IncludeTimeline: true));
         copyResponse.EnsureSuccessStatusCode();
         var copied = (await copyResponse.Content.ReadFromJsonAsync<CopyTaskItemsResponse>())!.Tasks;
         var copiedParent = Assert.Single(copied, task => task.ParentTaskItemId is null);
@@ -183,6 +232,9 @@ public sealed class TaskItemsApiTests
         Assert.Equal(copiedParent.Id, copiedChild.ParentTaskItemId);
         Assert.Equal(parent.Title, copiedParent.Title);
         Assert.Equal(child.Title, copiedChild.Title);
+        Assert.Equal("Ship stable packages", copiedChild.Description);
+        Assert.Equal((1, 1), (copiedParent.CheckedCount, copiedParent.CheckboxCount));
+        Assert.Equal((1, 1), (copiedChild.CheckedCount, copiedChild.CheckboxCount));
     }
 
     [Fact]

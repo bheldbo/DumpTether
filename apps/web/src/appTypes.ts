@@ -1,35 +1,11 @@
-import type { AuthClientOptionsResponse, FieldDefinitionScope, FieldDefinitionType } from './types';
+import type { AuthClientOptionsResponse } from './types';
 
-export type WorkspaceMode = 'tasks' | 'templates' | 'tour';
+export type WorkspaceMode = 'tasks' | 'tour';
 export interface StatusOption {
   name: string;
   color: string;
 }
 export type SettingsSectionKey = 'general' | 'statuses' | 'cleanup';
-
-export interface EditableTemplateField {
-  clientId: string;
-  id?: string;
-  name: string;
-  type: FieldDefinitionType;
-  scope: FieldDefinitionScope;
-  required: boolean;
-  sortOrder: number;
-  optionsText: string;
-  layoutRow: number;
-  layoutColumn: number;
-  layoutRowSpan: number;
-  layoutColumnSpan: number;
-  layoutWeight: number;
-}
-
-export const fieldTypes: FieldDefinitionType[] = [
-  'Text',
-  'LongText',
-  'Date',
-  'Checkbox',
-  'Select',
-];
 
 export const languageStorageKey = 'dumptether.language';
 export const workspaceStorageKey = 'dumptether.workspace';

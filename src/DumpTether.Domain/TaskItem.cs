@@ -45,6 +45,8 @@ public sealed class TaskItem
 
     public string Title { get; private set; } = string.Empty;
 
+    public string? Description { get; private set; }
+
     public string? Status { get; private set; }
 
     public string? Category { get; private set; }
@@ -135,6 +137,18 @@ public sealed class TaskItem
             "Title changed",
             occurredAt,
             $"From \"{previousTitle}\" to \"{Title}\"");
+    }
+
+    public void SetDescription(string? description, DateTimeOffset occurredAt)
+    {
+        var normalized = DomainGuards.OptionalTrimmed(description);
+        if (Description == normalized)
+        {
+            return;
+        }
+
+        Description = normalized;
+        AddTimelineEntry(TaskTimelineEntryKind.FieldValueChanged, "Description changed", occurredAt, null);
     }
 
     public void SetFollowUp(DateTimeOffset? followUpAt, DateTimeOffset occurredAt)
@@ -273,6 +287,13 @@ public sealed class TaskItem
     {
         var entry = GetTimelineEntry(noteId);
         entry.EditNote(note, occurredAt);
+        LastTouchedAt = occurredAt;
+    }
+
+    public void SetNoteChecked(Guid noteId, bool isChecked, DateTimeOffset occurredAt)
+    {
+        var entry = GetTimelineEntry(noteId);
+        entry.SetChecked(isChecked, occurredAt);
         LastTouchedAt = occurredAt;
     }
 

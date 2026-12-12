@@ -42,7 +42,6 @@ import type {
   CreateTaskShareRequest,
   CreateTaskItemRequest,
   CreateWorkspaceInvitationRequest,
-  FieldValueMap,
   ProjectResponse,
   SavedViewResponse,
   SavedViewSort,
@@ -50,7 +49,6 @@ import type {
   TaskItemShareRole,
   TaskItemSummaryResponse,
   TaskShareLinkResponse,
-  TaskTemplateDetailResponse,
   SyncRootResponse,
   SyncWorkspaceWithCloudRequest,
   SyncWorkspaceWithCloudResponse,
@@ -65,6 +63,10 @@ import type {
 } from '../../types';
 import { type CreateTaskItemOptions } from './taskWallTypes';
 import { PermanentDeleteDialog, ReopenDialog } from '../task-detail/TaskDialogs';
+import { ChecklistProgress } from '../../components/ChecklistProgress';
+import { SubtaskPreviews } from './SubtaskPreviews';
+import './TaskCards.css';
+import type { NoteActions } from '../timeline/useTaskNotes';
 import { TaskDetail } from '../task-detail/TaskDetail';
 import { ShareDialog } from '../sharing/ShareDialog';
 import { BoardLoadingState } from './BoardLoadingState';
@@ -103,7 +105,6 @@ export function TaskBoard({
   onDeleteProject,
   onDeleteSubtask,
   onDeleteTimelineEntry,
-  onImportTaskTemplate,
   onListSubtasks,
   onReopen,
   onReopenTaskItems,
@@ -114,7 +115,6 @@ export function TaskBoard({
   onCloseTaskItem,
   onSelectTaskItem,
   onUnsavedChangesChange,
-  onUpdateFieldValues,
   onUpdateProject,
   onSyncWorkspaceWithCloud,
   onUpdateTaskShareRole,
@@ -131,8 +131,6 @@ export function TaskBoard({
   statusColors,
   syncRoot,
   taskItems,
-  templates,
-  importedTemplateSourceIds,
   t,
   workspaceInvitations,
   workspaceMembers,
@@ -147,7 +145,7 @@ export function TaskBoard({
   isLoadingDetail: boolean;
   isRefreshing: boolean;
   localDesktopSessionIsActive: boolean;
-  onAddTimelineEntry: (note: string, fieldValues?: FieldValueMap) => Promise<void>;
+  onAddTimelineEntry: NoteActions['onAddTimelineEntry'];
   onArchive: () => Promise<void>;
   onArchiveTaskItems: (taskItemIds: string[]) => Promise<void>;
   onBeforeTaskNavigation: () => boolean;
@@ -177,21 +175,19 @@ export function TaskBoard({
   onDeleteProject: (projectId: string) => Promise<void>;
   onDeleteSubtask: (parentTaskItem: TaskItemSummaryResponse, subtaskId: string) => Promise<void>;
   onDeleteTimelineEntry: (entryId: string) => Promise<void>;
-  onImportTaskTemplate: (taskItemId: string) => Promise<void>;
   onReopen: (note?: string) => Promise<void>;
   onReopenTaskItems: (taskItemIds: string[], note?: string) => Promise<void>;
   onDeleteTaskItemsPermanently: (taskItemIds: string[]) => Promise<void>;
   onRemoveWorkspaceMember: (userId: string) => Promise<void>;
   onRevokeTaskShare: (taskItemId: string, shareId: string) => Promise<void>;
   onRevokeWorkspaceInvitation: (id: string) => Promise<void>;
-  onCloseTaskItem: (destination?: 'default' | 'wall' | 'parent') => void;
+  onCloseTaskItem: (destination?: 'default' | 'board' | 'parent') => void;
   onSelectTaskItem: (
     id: string,
     workspaceId: string,
     returnTarget?: 'wall' | 'parent',
   ) => void;
   onUnsavedChangesChange: (hasUnsavedChanges: boolean) => void;
-  onUpdateFieldValues: (fieldValues: FieldValueMap) => Promise<void>;
   onUpdateProject: (id: string, requestBody: UpdateProjectRequest) => Promise<void>;
   onSyncWorkspaceWithCloud: (
     workspaceId: string,
@@ -204,11 +200,7 @@ export function TaskBoard({
   ) => Promise<TaskItemDetailResponse>;
   onUpdateTaskItems: (taskItemIds: string[], requestBody: UpdateTaskItemRequest) => Promise<void>;
   onUpdateTaskItem: (requestBody: UpdateTaskItemRequest) => Promise<void>;
-  onUpdateTimelineEntry: (
-    entryId: string,
-    note: string | null,
-    fieldValues?: FieldValueMap,
-  ) => Promise<void>;
+  onUpdateTimelineEntry: NoteActions['onUpdateTimelineEntry'];
   onUpdateWorkspace: (requestBody: UpdateWorkspaceRequest) => Promise<void>;
   onUpdateWorkspaceMemberRole: (
     userId: string,
@@ -222,8 +214,6 @@ export function TaskBoard({
   statusColors: Record<string, string>;
   syncRoot: SyncRootResponse | null;
   taskItems: TaskItemSummaryResponse[];
-  templates: TaskTemplateDetailResponse[];
-  importedTemplateSourceIds: string[];
   t: Translate;
   workspaceInvitations: WorkspaceInvitationResponse[];
   workspaceMembers: WorkspaceMemberResponse[];
@@ -272,6 +262,7 @@ export function TaskBoard({
     !workspaceIsTaskShareOnly &&
     !currentUserHasReadOnlyWorkspaceAccess;
   const [filters, setFilters] = useState<TaskWallFilters>(emptyTaskWallFilters);
+  const [expandedParents, setExpandedParents] = useState<Set<string>>(() => new Set());
   const [pendingDeletedNoteIds, setPendingDeletedNoteIds] = useState<string[]>([]);
   const [editModeIsEnabled, setEditModeIsEnabled] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
@@ -423,41 +414,23 @@ export function TaskBoard({
 
   useEffect(() => () => clearLongPressTimer(), [clearLongPressTimer]);
 
-  const closeFocusedTask = useCallback(async (destination: 'default' | 'wall' = 'default') => {
-    if (!onBeforeTaskNavigation()) {
-      return;
+  const leaving = useRef(false);
+  const closeFocusedTask = useCallback(async (destination: 'default' | 'board' | 'parent' | TaskItemSummaryResponse = 'default') => {
+    if (leaving.current || !onBeforeTaskNavigation()) return;
+    leaving.current = true;
+    try {
+      for (const id of pendingDeletedNoteIds) {
+        await onDeleteTimelineEntry(id);
+        setPendingDeletedNoteIds((current) => current.filter((entry) => entry !== id));
+      }
+      if (typeof destination === 'string') onCloseTaskItem(destination);
+      else onSelectTaskItem(destination.id, destination.workspaceId, 'parent');
+    } catch {
+      // The failed deletion was reported. Stay here so the user can retry or undo.
+    } finally {
+      leaving.current = false;
     }
-
-    const idsToDelete = pendingDeletedNoteIds;
-
-    setPendingDeletedNoteIds([]);
-
-    for (const entryId of idsToDelete) {
-      await onDeleteTimelineEntry(entryId);
-    }
-
-    onCloseTaskItem(destination);
-  }, [onBeforeTaskNavigation, onCloseTaskItem, onDeleteTimelineEntry, pendingDeletedNoteIds]);
-
-  const openParentTask = useCallback(async () => {
-    if (!selectedTask?.parentTaskItemId || !onBeforeTaskNavigation()) {
-      return;
-    }
-
-    const idsToDelete = pendingDeletedNoteIds;
-    setPendingDeletedNoteIds([]);
-    for (const entryId of idsToDelete) {
-      await onDeleteTimelineEntry(entryId);
-    }
-
-    onCloseTaskItem('parent');
-  }, [
-    onBeforeTaskNavigation,
-    onDeleteTimelineEntry,
-    onCloseTaskItem,
-    pendingDeletedNoteIds,
-    selectedTask,
-  ]);
+  }, [onBeforeTaskNavigation, onCloseTaskItem, onDeleteTimelineEntry, onSelectTaskItem, pendingDeletedNoteIds]);
 
   const openCreateTask = useCallback(() => {
     if (workspaceIsSystemAllTasks) {
@@ -669,7 +642,6 @@ export function TaskBoard({
             projects={draftTaskTarget?.projects ?? projects}
             selectedProjectId={draftTaskTarget?.selectedProjectId ?? selectedProjectIds[0] ?? ''}
             t={t}
-            templates={templates}
             workspaceColor={draftTaskTarget?.workspaceColor ?? workspace?.color ?? null}
             workspaceId={draftTaskTarget?.workspaceId ?? workspace?.id ?? ''}
             workspaceName={draftTaskTarget?.workspaceName ?? workspace?.name ?? t('board')}
@@ -720,49 +692,30 @@ export function TaskBoard({
                   {isSelectedForEdit ? <Icon name="check" /> : null}
                 </span>
               ) : null}
-              <div
-                aria-expanded={isExpanded}
-                aria-pressed={editModeIsEnabled ? isSelectedForEdit : undefined}
-                className="task-card-button"
-                onClick={() => {
-                  if (longPressHandledRef.current) {
-                    longPressHandledRef.current = false;
-                    return;
-                  }
+              <div className="task-card-button">
+                <button
+                  type="button"
+                  aria-label={taskItem.title}
+                  aria-pressed={editModeIsEnabled ? isSelectedForEdit : undefined}
+                  className="task-card-open"
+                  onClick={() => {
+                    if (longPressHandledRef.current) {
+                      longPressHandledRef.current = false;
+                      return;
+                    }
 
-                  if (editModeIsEnabled) {
-                    toggleSelectedTask(taskItem.id);
-                    return;
-                  }
+                    if (editModeIsEnabled) {
+                      toggleSelectedTask(taskItem.id);
+                      return;
+                    }
 
-                  if (isExpanded) {
-                    void closeFocusedTask();
-                  } else {
                     onSelectTaskItem(taskItem.id, taskItem.workspaceId, 'wall');
-                  }
-                }}
-                onPointerCancel={clearLongPressTimer}
-                onPointerDown={(event) => startTaskLongPress(event, taskItem.id)}
-                onPointerLeave={clearLongPressTimer}
-                onPointerUp={clearLongPressTimer}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') {
-                    return;
-                  }
-
-                  event.preventDefault();
-                  if (editModeIsEnabled) {
-                    toggleSelectedTask(taskItem.id);
-                  } else if (isExpanded) {
-                    void closeFocusedTask();
-                  } else {
-                    onSelectTaskItem(taskItem.id, taskItem.workspaceId, 'wall');
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                title={isExpanded ? t('backToWall') : taskItem.title}
-              >
+                  }}
+                  onPointerCancel={clearLongPressTimer}
+                  onPointerDown={(event) => startTaskLongPress(event, taskItem.id)}
+                  onPointerLeave={clearLongPressTimer}
+                  onPointerUp={clearLongPressTimer}
+                />
                 {sourceWorkspace ? (
                   <span
                     className="task-card-workspace-source"
@@ -777,7 +730,7 @@ export function TaskBoard({
                   {taskItem.noteCount > 0 ? (
                     <span className="note-count">{taskItem.noteCount}</span>
                   ) : null}
-                  {taskItem.subtaskCount > 0 ? (
+                  {taskItem.subtaskCount > 0 && !taskItem.subtaskPreviews?.length ? (
                     <span className="subtask-stack-count" title={`${taskItem.subtaskCount} ${t('subtaskCount')}`}>
                       {taskItem.subtaskCount}
                     </span>
@@ -800,43 +753,26 @@ export function TaskBoard({
                         {taskItem.latestTimelineEntry.details ?? taskItem.latestTimelineEntry.summary}
                       </>
                     ) : (
-                      t('noNotesYet')
+                      taskItem.description || t('noNotesYet')
                     )}
                   </span>
                 </span>
-                {taskItem.subtaskCount > 0 ? (
-                  <span className="task-card-subtask-notes" aria-label={`${taskItem.subtaskCount} ${t('subtaskCount')}`}>
-                    <span className="task-card-subtask-heading">{t('subtasks')}</span>
-                    {(taskItem.subtaskPreviews ?? []).map((subtask) => (
-                      <span
-                        className="task-card-subtask-note"
-                        key={subtask.id}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onSelectTaskItem(subtask.id, taskItem.workspaceId, 'wall');
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key !== 'Enter' && event.key !== ' ') return;
-                          event.preventDefault();
-                          event.stopPropagation();
-                          onSelectTaskItem(subtask.id, taskItem.workspaceId, 'wall');
-                        }}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        role="button"
-                        style={getTaskCardStyle(subtask.color)}
-                        tabIndex={0}
-                        title={subtask.status ? `${subtask.title} · ${subtask.status}` : subtask.title}
-                      >
-                        {subtask.title}
-                      </span>
-                    ))}
-                    {taskItem.subtaskCount > (taskItem.subtaskPreviews?.length ?? 0) ? (
-                      <span className="task-card-subtask-overflow">
-                        … +{taskItem.subtaskCount - (taskItem.subtaskPreviews?.length ?? 0)}
-                      </span>
-                    ) : null}
-                  </span>
-                ) : null}
+                <ChecklistProgress counts={taskItem} t={t} />
+                {!!taskItem.subtaskPreviews?.length && (
+                  <SubtaskPreviews
+                    subtasks={taskItem.subtaskPreviews}
+                    expanded={expandedParents.has(taskItem.id)}
+                    selecting={editModeIsEnabled}
+                    onToggle={() => setExpandedParents((current) => {
+                      const next = new Set(current);
+                      if (next.has(taskItem.id)) next.delete(taskItem.id);
+                      else next.add(taskItem.id);
+                      return next;
+                    })}
+                    onOpen={(id) => onSelectTaskItem(id, taskItem.workspaceId, 'wall')}
+                    t={t}
+                  />
+                )}
                 <span className="task-card-meta">
                   {taskItem.status ? (
                     <TaskMetaChip
@@ -891,7 +827,7 @@ export function TaskBoard({
 
               {isExpanded ? (
                 <div className="task-card-detail" aria-busy={isLoadingDetail}>
-                  {!selectedTask || (
+                  {!selectedTask || selectedTask.id !== selectedTaskId || (
                     selectedTask.id !== taskItem.id &&
                     selectedTask.parentTaskItemId !== taskItem.id
                   ) ? (
@@ -900,19 +836,22 @@ export function TaskBoard({
                     </div>
                   ) : (
                     <TaskDetail
+                      key={selectedTask.id}
+                      readOnly={Boolean(
+                        (focusedTaskWorkspace?.role && isReadOnlyRole(focusedTaskWorkspace.role)) ||
+                        (!workspaceIsSystemAllTasks && currentUserHasReadOnlyWorkspaceAccess))}
                       onAddTimelineEntry={onAddTimelineEntry}
                       onCreateSubtask={(requestBody) => onCreateSubtask(selectedTask, requestBody)}
                       onListSubtasks={() => onListSubtasks(selectedTask)}
-                      onOpenSubtask={(subtask) =>
-                        onSelectTaskItem(subtask.id, subtask.workspaceId, 'parent')}
+                      onOpenSubtask={(subtask) => void closeFocusedTask(subtask)}
                       onArchive={onArchive}
                       onDeleteSubtask={() => onDeleteSubtask(
                         taskItems.find((candidate) => candidate.id === selectedTask.parentTaskItemId) ?? selectedTask,
                         selectedTask.id,
                       )}
                       onClose={closeFocusedTask}
-                      onOpenBoard={() => closeFocusedTask('wall')}
-                      onOpenParent={openParentTask}
+                      onOpenBoard={() => closeFocusedTask('board')}
+                      onOpenParent={() => closeFocusedTask('parent')}
                       onReopen={onReopen}
                       onQueueDeleteTimelineEntry={(entryId) =>
                         setPendingDeletedNoteIds((currentIds) =>
@@ -922,14 +861,12 @@ export function TaskBoard({
                         setPendingDeletedNoteIds((currentIds) =>
                           currentIds.filter((currentId) => currentId !== entryId),
                         )}
-                      onUpdateFieldValues={onUpdateFieldValues}
                       onCreateTaskShareLink={onCreateTaskShareLink}
                       onRevokeTaskShare={onRevokeTaskShare}
                       onUpdateTaskShareRole={onUpdateTaskShareRole}
                       onUpdateTaskItem={onUpdateTaskItem}
                       onUpdateTimelineEntry={onUpdateTimelineEntry}
                       onUnsavedChangesChange={onUnsavedChangesChange}
-                      onImportTemplate={() => onImportTaskTemplate(selectedTask.id)}
                       onRequestSync={() => openCloudSync(selectedTask.workspaceId)}
                       colorOptions={colorOptions}
                       canCreateSubtasks={canCreateSubtasks}
@@ -939,12 +876,7 @@ export function TaskBoard({
                         (!focusedTaskWorkspace.role || isOwnerRole(focusedTaskWorkspace.role)) &&
                         !workspaceIsCloudImported,
                       )}
-                      templateCanBeImported={Boolean(
-                        selectedTask.taskTemplateId &&
-                        selectedTask.template &&
-                        !templates.some((template) => template.id === selectedTask.taskTemplateId) &&
-                        !importedTemplateSourceIds.includes(selectedTask.taskTemplateId),
-                      )}
+
                       pendingDeletedNoteIds={pendingDeletedNoteIds}
                       projects={projects}
                       statusOptions={statusOptions}

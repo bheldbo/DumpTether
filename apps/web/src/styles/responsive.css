@@ -157,9 +157,7 @@
 
   .create-task-form,
   .quick-create-form,
-  .templates-page,
-  .task-card-edits,
-  .template-cell-editor {
+  .task-card-edits {
     grid-template-columns: 1fr;
   }
 
@@ -189,7 +187,7 @@
   }
 
   .task-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   }
 }
 
@@ -598,7 +596,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    padding: 6px 50px 6px 6px;
+    padding: 6px;
     overflow-x: visible;
     overflow-y: visible;
   }
@@ -609,11 +607,34 @@
     max-width: 100%;
   }
 
-  .filter-search,
-  .filter-bar > input[type="search"] {
+  .filter-bar .filter-search {
     grid-column: 1 / -1;
-    min-width: 0;
+    grid-row: 1;
+    padding-right: 100px;
   }
+
+  .filter-bar .filter-disclosure {
+    display: block;
+    grid-area: 1 / 2;
+    justify-self: end;
+    width: 92px;
+    min-height: 40px;
+    border: 1px solid #b7ccc9;
+    border-radius: 6px;
+    color: #184c48;
+    background: #edf6f4;
+    font-size: .85rem;
+    font-weight: 650;
+  }
+
+  .filter-bar .filter-disclosure[aria-expanded="true"] { background: #184c48; color: white; }
+  .filter-bar[data-expanded="false"] > :not(.filter-search, .filter-disclosure, .reset-filters-button) {
+    display: none;
+  }
+
+  .filter-bar:has(.reset-filters-button:enabled) .filter-search { padding-right: 144px; }
+  .filter-bar:has(.reset-filters-button:enabled) .filter-disclosure { margin-right: 44px; }
+  .filter-bar .reset-filters-button { top: 26px; right: 6px; width: 38px; }
 
   .color-option-picker {
     min-width: 0;
@@ -716,7 +737,7 @@
     white-space: nowrap;
   }
 
-  .task-board {
+  .task-board[data-focus-mode="false"] {
     padding-bottom: 132px;
   }
 
@@ -738,7 +759,6 @@
     overflow: visible;
   }
 
-  .task-detail-header,
   .draft-task-header {
     display: grid;
     grid-template-columns: 34px minmax(0, 1fr) auto;
@@ -771,14 +791,19 @@
     gap: 6px;
   }
 
-  .task-detail-header .detail-actions .secondary-action {
-    min-width: 38px;
-    height: 38px;
-    padding: 0 9px;
+  .draft-task-header .detail-actions {
+    min-width: 0;
   }
 
-  .task-detail-header .detail-actions .secondary-action span {
-    display: none;
+  .draft-task-header .task-header-fields .draft-board-chip select {
+    min-width: 0;
+    flex: 1;
+    text-overflow: ellipsis;
+  }
+
+  .draft-task-header .draft-meta-chip,
+  .draft-task-header .detail-kicker {
+    overflow-wrap: anywhere;
   }
 
   .task-detail-share-corner {
@@ -835,39 +860,17 @@
     white-space: normal;
   }
 
-  .field-editor-list,
-  .entry-field-editor-row,
-  .template-scope-preview,
-  .template-layout-grid-row {
+  .field-editor-list {
     grid-template-columns: 1fr !important;
   }
 
-  .field-editor,
-  .entry-field-editor-cell,
-  .template-layout-cell,
-  .template-layout-field-cell,
-  .template-preview-chip,
-  .template-preview-empty {
+  .field-editor {
     grid-column: 1 / -1 !important;
     grid-row: auto !important;
   }
 
-  .template-layout-split-guide,
-  .template-layout-resize-handle {
-    display: none;
-  }
-
-  .template-field-scope,
-  .template-editor,
-  .task-detail,
   .timeline-panel {
     padding: 10px;
-  }
-
-  .template-cell-editor,
-  .template-layout-toolbar,
-  .template-layout-row-header {
-    align-items: stretch;
   }
 
   .task-title-input {
@@ -880,14 +883,6 @@
 
   .settings-layout {
     grid-template-columns: 1fr;
-  }
-
-  .note-entry {
-    grid-template-columns: 1fr;
-  }
-
-  .note-actions {
-    opacity: 1;
   }
 }
 
@@ -906,26 +901,5 @@
 @media (prefers-reduced-motion: reduce) {
   .sidebar {
     animation: none;
-  }
-}
-
-@media (max-width: 620px) {
-  .task-card-subtask-note {
-    max-width: 96px;
-  }
-
-  .task-card-subtask-notes {
-    gap: 4px;
-  }
-
-  .task-detail-breadcrumb {
-    margin-inline: 4px;
-    padding-inline: 8px;
-  }
-
-  .task-detail-breadcrumb span,
-  .task-detail-breadcrumb button:not(.task-detail-import-link),
-  .task-detail-breadcrumb strong {
-    max-width: 30vw;
   }
 }

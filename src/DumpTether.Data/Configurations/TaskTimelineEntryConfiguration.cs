@@ -35,6 +35,9 @@ internal sealed class TaskTimelineEntryConfiguration : IEntityTypeConfiguration<
             .HasColumnName("details")
             .HasMaxLength(4000);
 
+        builder.Property(taskTimelineEntry => taskTimelineEntry.IsChecked)
+            .HasColumnName("is_checked");
+
         builder.Property(taskTimelineEntry => taskTimelineEntry.OccurredAt)
             .HasColumnName("occurred_at")
             .IsRequired();
