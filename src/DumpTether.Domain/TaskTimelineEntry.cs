@@ -35,6 +35,8 @@ public sealed class TaskTimelineEntry
 
     public string? Details { get; private set; }
 
+    public bool? IsChecked { get; private set; }
+
     public DateTimeOffset OccurredAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -92,6 +94,17 @@ public sealed class TaskTimelineEntry
         }
 
         Details = DomainGuards.NotBlank(note, nameof(note));
+        UpdatedAt = updatedAt;
+    }
+
+    internal void SetChecked(bool isChecked, DateTimeOffset updatedAt)
+    {
+        if (Kind != TaskTimelineEntryKind.NoteAdded || DeletedAt.HasValue || string.IsNullOrWhiteSpace(Details))
+        {
+            throw new InvalidOperationException("Only a current note with text can have a checkbox.");
+        }
+
+        IsChecked = isChecked;
         UpdatedAt = updatedAt;
     }
 

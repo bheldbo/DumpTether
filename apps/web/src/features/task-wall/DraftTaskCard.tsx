@@ -8,7 +8,6 @@ import {
 import type {
   ProjectResponse,
   TaskItemDetailResponse,
-  TaskTemplateDetailResponse,
   WorkspaceResponse,
 } from '../../types';
 import { type CreateTaskItemOptions } from './taskWallTypes';
@@ -24,7 +23,6 @@ interface DraftTaskCardProps {
   projects: ProjectResponse[];
   selectedProjectId: string;
   t: Translate;
-  templates: TaskTemplateDetailResponse[];
   workspaceColor: string | null;
   workspaceId: string;
   workspaceName: string;
@@ -39,25 +37,15 @@ export function DraftTaskCard({
   projects,
   selectedProjectId,
   t,
-  templates,
   workspaceColor,
   workspaceId,
   workspaceName,
   workspaceOptions,
 }: DraftTaskCardProps) {
   const [title, setTitle] = useState('');
-  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
-
-  useEffect(() => {
-    setSelectedTemplateId((currentId) =>
-      currentId && templates.some((template) => template.id === currentId)
-        ? currentId
-        : templates[0]?.id ?? '',
-    );
-  }, [templates]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -75,7 +63,6 @@ export function DraftTaskCard({
       workspaceId,
       projectId: selectedProject?.id ?? null,
       category: selectedProject?.name ?? null,
-      taskTemplateId: selectedTemplateId || null,
     });
     setIsSubmitting(false);
 
@@ -139,7 +126,7 @@ export function DraftTaskCard({
               </div>
               <div className="task-header-fields task-header-fields-edit draft-task-controls">
                 {workspaceOptions.length > 0 ? (
-                  <label className="task-meta-chip draft-template-chip">
+                  <label className="task-meta-chip draft-board-chip">
                     <Icon name="panel" />
                     <span className="sr-only">{t('chooseBoard')}</span>
                     <select
@@ -168,27 +155,11 @@ export function DraftTaskCard({
                     {t('category')}: {t('noCategory')}
                   </span>
                 )}
-                {templates.length > 0 ? (
-                  <label className="task-meta-chip draft-template-chip">
-                    <Icon name="templates" />
-                    <span className="sr-only">{t('templates')}</span>
-                    <select
-                      aria-label={t('templates')}
-                      onChange={(event) => setSelectedTemplateId(event.target.value)}
-                      value={selectedTemplateId}
-                    >
-                      {templates.map((template) => (
-                        <option key={template.id} value={template.id}>
-                          {template.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
               </div>
             </div>
             <div className="detail-actions">
               <button
+                aria-label={t('addTask')}
                 className="secondary-action"
                 disabled={!title.trim() || !workspaceId || isSubmitting}
                 type="submit"

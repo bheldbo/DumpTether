@@ -10,16 +10,16 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - Task cards should look and behave like plain post-it notes.
 - The task's chosen color belongs to the whole card, not a small label or category strip.
 - The wall card is for scanning, not editing.
-- A card should show title, latest note content, small status/category/date signals, follow-up date when set, whether notes exist, and a muted `Subtasks`/`Underopgaver` section with up to three tiny note-like child previews plus an `… +N` overflow cue.
+- A card should show title, latest note content, small status/category/date signals, follow-up date when set, whether notes exist, and a muted `Subtasks`/`Underopgaver` section with up to three tiny note-like child previews plus an `… +N` button. Expand that card in place, keep every child individually reachable and offer Show fewer. Preserve expansion on Back. In select mode taps select the parent.
 - Clicking a card should focus that task and let it fill the workspace.
-- Color, status, category, title, dates, fields and notes are edited in the focused task surface.
+- Color, status, category, title, dates, description and notes are edited in the focused task surface.
 - User-configured statuses may have colors; use the color consistently on compact status chips without competing with the task card color.
 - Every focused task must retain visible hierarchy context and feel like a document in that path: Board → Task for a root task and Board → Parent → Subtask for a child. Board and parent segments are clickable. Back returns to the surface that opened the child; deleting a child returns to its parent.
 - Subtasks cannot be shared directly. Sharing is available at board and root-task level only.
 - Subtasks use status such as `Done` for completion. Their destructive action is a confirmed permanent Delete, not Archive.
 - Creating a task should start from a compact `+` action so the wall keeps the screen.
 - Pressing Enter in quick-create creates the task immediately.
-- The quick-create input should stay focused after creation.
+- After creation, focus the new task.
 - Quick syntax such as `Call Jan #Waiting` or `Order trackers @Procurement` is future work, not MVP behavior yet.
 
 ## Notes
@@ -52,29 +52,22 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - Language selection belongs in sidebar settings.
 - Localization should cover the main navigation and task-wall controls before deeper admin text.
 
-## Templates and Fields
+## Plain tasks and checklists
 
-- Basic task creation should not force template choice.
-- Quick-create should use the configured default template.
-- Every account has one protected `Basic Task` template. Its stable built-in
-  identity, rather than its display name, is used by sync.
-- `Basic Task` provides a task-level description and leaves structured entry
-  rows empty. Notes remain available on every task.
-- Header and entry regions are optional. A region with no fields has no layout
-  rows and does not render an empty panel on a task.
-- Subtasks sit directly below the parent header as compact nested sticky notes.
-  They use the normal task model rather than a special checklist projection.
-- Built-in templates cannot be renamed, edited, or deleted. Users create a
-  custom template when they need a different structure.
-- Custom fields should be available in task detail without dominating the screen.
-- Template help should explain that fields add structure and can later be used by filters.
-- Useful examples include `People contains Jan`, `Status = Active and People contains Jan/Lars`, and `Not touched in 14 days`.
+- A title is sufficient. Offer a description inline on the same colored surface as the path and title. Keep legacy field values readable. Template selection, import and editing are retired.
+- Let the available task width determine the layout. Use notes and subtasks side by side when they fit. In narrow layouts keep subtasks in one horizontally scrollable row with Add at the heading so long lists do not push note entry offscreen.
+- Keep the title, optional description and checklist together. Use a short Subtask / Underopgave label on child pages. Show dates as quiet text and use compact actions for unset fields. On phones the title below the path replaces the duplicate current breadcrumb.
+- Keep search visible. On phones collapse extra filters behind a labeled button showing how many hidden filters are active. Keep reset reachable when collapsed.
+- The header's free space and labeled Back control follow the opening route. Board and parent links navigate explicitly. Editing, sharing and other controls must never trigger Back. Guard unsaved drafts.
+- Text is required for new notes. A checkbox is optional for each entry. Keep the chosen mode for consecutive entries on the same task.
+- Show a compact fraction and a progress indicator only when boxes exist. Count each live checkbox once, including every readable direct child's boxes even when collapsed. Plain notes and deleted entries contribute nothing. A parent with 1/1 and a child with 3/4 shows 4/5. Completion is independent of status and archiving.
+- Reuse the same progress display in the wall, detail, subtasks and localized tour. Use independent keyboard-accessible controls for card opening and child navigation.
 
 ## Product Tour
 
 - Signed-out users should be able to open a localized, client-only example tour without creating an account.
 - Example boards and tasks must remain static in browser memory and must never be written to the API or a user's account.
-- The tour should demonstrate boards, templates, categories, temporary filters, follow-ups, task colors, structured fields, and compact note history through realistic scenarios.
+- The tour should demonstrate boards, checklists, categories, temporary filters, follow-ups, task colors, and compact note history through realistic scenarios.
 - Tour controls should behave like the product where practical: board switching, filtering, and opening a task should be interactive.
 - The page must clearly label example data and provide a direct route back to login or the user's task wall.
 

@@ -480,7 +480,6 @@ export function WorkspaceHeader({
               </button>
             ) : null}
           </div>
-          <p>{t('wallHelp')}</p>
         </div>
         <div className="board-actions">
           <SortMenu onChange={onChangeSort} sort={sort} t={t} />

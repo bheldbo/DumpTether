@@ -4,7 +4,7 @@
 
 This project is called DumpTether.
 
-DumpTether is a lightweight personal task-and-note system that turns messy working notes into structured tasks with history, templates, filters, and a simple archive.
+DumpTether is a lightweight personal task-and-note system that turns messy working notes into structured tasks with history, checklists, filters, and a simple archive.
 
 The product should feel like a plain personal task wall with structured notes inside each task and powerful filtering when needed.
 
@@ -17,10 +17,10 @@ It is not a complex import or parser tool.
 ## Core rules
 
 - Everything is a task.
-- Every task has structured fields.
-- Every task has structured notes.
+- A title is enough to create a task. A description is optional.
+- Notes are text with an optional checkbox. Count active checkbox notes on the task and all readable direct subtasks once. Keep status independent.
 - Task history should be useful evidence, not timeline ceremony.
-- Templates define structure.
+- Task templates are retired from the product UI. Preserve stored fields and compatibility for older clients.
 - Boards group tasks into areas of work or life.
 - A task belongs to one board and can have multiple categories.
 - Projects are legacy terminology, not a separate product concept.
@@ -123,8 +123,7 @@ Separate configuration into three categories:
    - storage paths
 
 2. User/workspace configuration
-   - templates
-   - fields
+   - legacy templates and fields
    - temporary and reusable filters
    - categories
    - display preferences
@@ -144,7 +143,7 @@ Never commit real secrets.
 - Let users create their own statuses, categories, and task colors.
 - Make note entry fast, with minimal overhead.
 - Prefer simple list/table/detail views before kanban.
-- The task detail page must support structured fields and compact note history.
+- The task detail page must integrate the board and parent path, Back, description, checklist progress and compact note history. The wall expands hidden child notes inline.
 
 ## Frontend architecture rules
 

@@ -15,7 +15,7 @@ The first screen should be a task wall, not a project-management dashboard. Task
 Users should be able to:
 
 - Capture a task quickly.
-- Add a note or field value without ceremony.
+- Add a note with an optional checkbox without ceremony.
 - Press Enter to add a new note where that interaction makes sense.
 - Click a task to expand it.
 - Give tasks their own colors.
@@ -25,7 +25,7 @@ Users should be able to:
 
 ## Structured Notes
 
-Each task can have structured fields and notes, but the note experience should stay lightweight. A note list should feel closer to an email thread than an audit log.
+Each task has a title and optional description. Checkbox progress includes all direct subtasks and stays separate from status. A note list should feel closer to an email thread than an audit log.
 
 Prefer compact note entries:
 
@@ -46,12 +46,10 @@ Temporary and reusable personal filters should support criteria such as:
 - Active or archived.
 - Project or category.
 - Text contains `Jan`.
-- Custom field `People` contains `Jan`.
-- Custom field `People` contains any of `Jan` or `Lars`.
 - Follow-up date windows.
 - Not viewed or not touched recently.
 
-Template and filter creation should include small help affordances for examples
+Filter creation should include small help affordances for examples
 like these.
 
 Organization-managed saved views are a future enterprise feature for team or

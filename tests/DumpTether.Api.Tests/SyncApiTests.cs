@@ -523,6 +523,43 @@ public sealed class SyncApiTests
     }
 
     [Fact]
+    public async Task SyncWorkspaceWithCloud_PushesDescriptionAndInitialCheckboxesAndClearsDescription()
+    {
+        var cloud = new FakeCloudSyncClient();
+        using var factory = new DumpTetherApiFactory(
+            requireAuthentication: true,
+            environmentName: "Desktop",
+            cloudSyncClient: cloud);
+        using var client = factory.CreateClient();
+        var login = await LoginDesktopAsync(client);
+        var workspaceId = login.Workspaces.Single().Id;
+        var task = await CreateTaskItemAsync(client, "Pack");
+        (await client.PatchAsJsonAsync($"/api/tasks/{task.Id}",
+            new UpdateTaskItemRequest(Description: "For the trip"))).EnsureSuccessStatusCode();
+        foreach (var state in new bool?[] { null, false, true })
+        {
+            (await client.PostAsJsonAsync($"/api/tasks/{task.Id}/timeline",
+                new AddTaskTimelineEntryRequest($"Item {state}", IsChecked: state))).EnsureSuccessStatusCode();
+        }
+
+        var endpoint = $"/api/sync/workspaces/{workspaceId}/run";
+        var request = new SyncWorkspaceWithCloudRequest("https://cloud.example", "cloud-token");
+        (await client.PostAsJsonAsync(endpoint, request)).EnsureSuccessStatusCode();
+        var remoteId = Assert.Single(cloud.Workspaces).Id;
+        var pushed = Assert.Single(cloud.TasksByWorkspace[remoteId]);
+        Assert.Equal("For the trip", pushed.Description);
+        Assert.Equal(3, pushed.TimelineEntries!.Count);
+        Assert.Null(Assert.Single(pushed.TimelineEntries, e => e.Details == "Item").IsChecked);
+        Assert.False(Assert.Single(pushed.TimelineEntries, e => e.Details == "Item False").IsChecked);
+        Assert.True(Assert.Single(pushed.TimelineEntries, e => e.Details == "Item True").IsChecked);
+
+        (await client.PatchAsJsonAsync($"/api/tasks/{task.Id}",
+            new UpdateTaskItemRequest(Description: ""))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(endpoint, request)).EnsureSuccessStatusCode();
+        Assert.Null(Assert.Single(cloud.TasksByWorkspace[remoteId]).Description);
+    }
+
+    [Fact]
     public async Task SyncWorkspaceWithCloud_WhenDesktop_PushesSubtaskAfterParent()
     {
         var cloud = new FakeCloudSyncClient();
@@ -818,8 +855,10 @@ public sealed class SyncApiTests
                 new CloudSyncTimelineEntryResponse(
                     remoteNoteId,
                     "Pulled exactly once.",
-                    DateTimeOffset.UtcNow)
-            ]);
+                    DateTimeOffset.UtcNow,
+                    IsChecked: true)
+            ],
+            description: "From the cloud");
         using var factory = new DumpTetherApiFactory(
             requireAuthentication: true,
             environmentName: "Desktop",
@@ -851,6 +890,10 @@ public sealed class SyncApiTests
             detail.TimelineEntries,
             entry => entry.Id == remoteNoteId);
         Assert.Equal("Pulled exactly once.", note.Details);
+        Assert.True(note.IsChecked);
+        Assert.Equal(1, pulled.CheckedCount);
+        Assert.Equal(1, pulled.CheckboxCount);
+        Assert.Equal("From the cloud", detail.Description);
     }
 
     [Fact]
@@ -881,6 +924,7 @@ public sealed class SyncApiTests
         cloud.ReplaceTask(remoteWorkspace.Id, remoteTask with
         {
             Title = "Cloud title",
+            Description = "Cloud details",
             Status = "Follow-up",
             Color = "#A7F3D0",
             LastTouchedAt = DateTimeOffset.UtcNow.AddMinutes(5)
@@ -902,6 +946,7 @@ public sealed class SyncApiTests
         Assert.Equal(1, sync.UpdatedLocal);
         Assert.Equal(0, sync.Conflicts);
         Assert.Equal("Cloud title", detail!.Title);
+        Assert.Equal("Cloud details", detail.Description);
         Assert.Equal("Follow-up", detail.Status);
         Assert.Equal("#A7F3D0", detail.Color);
         Assert.Equal(SyncMappingStatus.Synced.ToString(), detail.SyncState?.Status);
@@ -1363,7 +1408,8 @@ public sealed class SyncApiTests
                 request.FieldValues,
                 request.ClientGeneratedId,
                 MapTimelineEntries(request.TimelineEntries),
-                request.ParentTaskItemId);
+                request.ParentTaskItemId,
+                request.Description);
 
             if (FailAfterNextTaskCreate)
             {
@@ -1396,6 +1442,12 @@ public sealed class SyncApiTests
             var updated = task with
             {
                 Title = request.Title ?? task.Title,
+                Description = request.Description switch
+                {
+                    null => task.Description,
+                    "" => null,
+                    _ => request.Description
+                },
                 TaskTemplateId = request.TaskTemplateId ?? task.TaskTemplateId,
                 Status = request.Status,
                 Category = request.Category,
@@ -1491,7 +1543,8 @@ public sealed class SyncApiTests
             IReadOnlyDictionary<Guid, string>? fieldValues = null,
             Guid? id = null,
             IReadOnlyList<CloudSyncTimelineEntryResponse>? timelineEntries = null,
-            Guid? parentTaskItemId = null)
+            Guid? parentTaskItemId = null,
+            string? description = null)
         {
             var createdAt = lastTouchedAt ?? DateTimeOffset.UtcNow;
             var taskId = id ?? Guid.NewGuid();
@@ -1518,7 +1571,8 @@ public sealed class SyncApiTests
                 ArchivedAt: null,
                 MapFieldValues(fieldValues),
                 timelineEntries,
-                parentTaskItemId);
+                parentTaskItemId,
+                description);
 
             TasksByWorkspace[workspaceId].Add(task);
 
@@ -1611,7 +1665,8 @@ public sealed class SyncApiTests
                     entry.ClientGeneratedId,
                     entry.Note,
                     DateTimeOffset.UtcNow,
-                    MapFieldValues(entry.FieldValues)))
+                    MapFieldValues(entry.FieldValues),
+                    entry.IsChecked))
                 .ToList();
         }
 

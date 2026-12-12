@@ -34,6 +34,9 @@ internal sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
             .HasMaxLength(500)
             .IsRequired();
 
+        builder.Property(taskItem => taskItem.Description)
+            .HasColumnName("description");
+
         builder.Property(taskItem => taskItem.Status)
             .HasColumnName("status")
             .HasMaxLength(120);

@@ -142,3 +142,10 @@ Use it when a cleanup is real but not worth derailing the current task.
   service export requests while the product is small.
 - Future cleanup: add a user-readable export package and rename the shared
   transaction abstraction in a focused cross-module cleanup.
+
+## Plain task review (December 2026)
+
+- App.tsx orchestrates live updates, routing, workspace cache and cloud sync. TaskBoard.tsx still forwards many unrelated callbacks. Split workspace loading and selection into focused hooks with integration coverage for stale responses before moving more orchestration.
+- Template editing is retired. Retain the legacy field reader, sync mappings and server endpoints until older client compatibility and data migration are addressed.
+- Existing note edits, including toggles after initial sync, inherit the sync limitations in ADR 0006. Verify conflict and deletion semantics before extending replication.
+- Operator tooling (#72) needs an admin CLI composition smoke test. Resolving AuthService at startup requires a non-HTTP token accessor even for stats. See ADR 0009.

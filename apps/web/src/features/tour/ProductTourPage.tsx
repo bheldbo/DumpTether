@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isDesktopRuntime } from '../../clientRuntime';
+import { ChecklistProgress } from '../../components/ChecklistProgress';
 import { Icon } from '../../components/Icon';
 import type { Translate } from '../../localization';
 import { GuidedTourOverlay } from './GuidedTourOverlay';
-import { TourTemplateStudio } from './TourTemplateStudio';
 import {
   buildTourBoards,
   buildTourGuideSteps,
@@ -39,10 +39,15 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
       return 0;
     }
   });
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
   const board = boards.find((candidate) => candidate.id === boardId) ?? boards[0];
-  const selectedTask = board.tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const tasks = board.tasks.map((task) => ({
+    ...task,
+    entries: task.entries.map((entry) => ({ ...entry, done: checks[entry.id] ?? entry.done })),
+  }));
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
   const normalizedSearch = search.trim().toLocaleLowerCase();
-  const visibleTasks = board.tasks.filter((task) =>
+  const visibleTasks = tasks.filter((task) =>
     (normalizedSearch.length === 0 || `${task.title} ${task.note} ${task.description} ${task.category} ${task.status}`.toLocaleLowerCase().includes(normalizedSearch)) &&
     (status === 'all' || task.status === status) &&
     (color === 'all' || task.color === color) &&
@@ -102,7 +107,6 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
 
       <nav className="tour-surface-nav" aria-label={t('tourExploreTitle')}>
         <TourNavButton active={surface === 'wall'} icon="list" label={t('tourNavWall')} onClick={() => setSurface('wall')} />
-        <TourNavButton active={surface === 'templates'} icon="templates" label={t('tourNavTemplates')} onClick={() => setSurface('templates')} />
         <TourNavButton active={surface === 'settings'} icon="settings" label={t('tourNavSettings')} onClick={() => setSurface('settings')} />
         <TourNavButton active={surface === 'account'} icon="user" label={t('tourNavAccount')} onClick={() => setSurface('account')} />
       </nav>
@@ -116,6 +120,7 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
           followUp={followUp}
           onBack={() => setSelectedTaskId(null)}
           onCategory={setCategory}
+          onCheck={(id, checked) => setChecks((previous) => ({ ...previous, [id]: checked }))}
           onColor={setColor}
           onFollowUp={setFollowUp}
           onSearch={setSearch}
@@ -128,7 +133,7 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
           t={t}
           visibleTasks={visibleTasks}
         />
-      ) : surface === 'templates' ? <TourTemplateStudio t={t} /> : surface === 'settings' ? <TourSettings t={t} /> : <TourAccount t={t} />}
+      ) : surface === 'settings' ? <TourSettings t={t} /> : <TourAccount t={t} />}
 
       {guideIndex !== null ? (
         <GuidedTourOverlay
@@ -145,7 +150,7 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
   );
 }
 
-function TourWall({ board, boards, category, color, followUp, onBack, onCategory, onColor, onFollowUp, onSearch, onSelectBoard, onSelectTask, onStatus, search, selectedTask, status, t, visibleTasks }: {
+function TourWall({ board, boards, category, color, followUp, onBack, onCategory, onCheck, onColor, onFollowUp, onSearch, onSelectBoard, onSelectTask, onStatus, search, selectedTask, status, t, visibleTasks }: {
   board: ReturnType<typeof buildTourBoards>[number];
   boards: ReturnType<typeof buildTourBoards>;
   category: string;
@@ -153,6 +158,7 @@ function TourWall({ board, boards, category, color, followUp, onBack, onCategory
   followUp: 'all' | Exclude<TourFollowUp, 'none'>;
   onBack: () => void;
   onCategory: (category: string) => void;
+  onCheck: (id: string, checked: boolean) => void;
   onColor: (color: 'all' | TourColor) => void;
   onFollowUp: (followUp: 'all' | Exclude<TourFollowUp, 'none'>) => void;
   onSearch: (search: string) => void;
@@ -196,7 +202,7 @@ function TourWall({ board, boards, category, color, followUp, onBack, onCategory
           </div>
           <select aria-label={t('followUp')} onChange={(event) => onFollowUp(event.target.value as typeof followUp)} value={followUp}><option value="all">{t('anyFollowUp')}</option><option value="soon">{t('tourDueSoon')}</option><option value="overdue">{t('tourOverdue')}</option></select>
         </div>
-        {selectedTask ? <TourTaskDetail onBack={onBack} task={selectedTask} t={t} /> : (
+        {selectedTask ? <TourTaskDetail boardName={board.name} onBack={onBack} onCheck={onCheck} task={selectedTask} t={t} /> : (
           <div className="tour-task-grid">
             {visibleTasks.map((task) => <TourTaskCard key={task.id} onOpen={() => onSelectTask(task.id)} task={task} t={t} />)}
             {visibleTasks.length === 0 ? <p className="tour-empty-state">{t('tourNoResults')}</p> : null}
@@ -207,26 +213,60 @@ function TourWall({ board, boards, category, color, followUp, onBack, onCategory
   );
 }
 
+function tourProgress(task: TourTask) {
+  return {
+    checkedCount: task.entries.filter((entry) => entry.done).length,
+    checkboxCount: task.entries.filter((entry) => entry.done !== undefined).length,
+  };
+}
+
 function TourTaskCard({ onOpen, task, t }: { onOpen: () => void; task: TourTask; t: Translate }) {
-  const completed = task.entries.filter((entry) => entry.done).length;
   return (
     <button className="tour-task-card" data-color={task.color} onClick={onOpen} type="button">
       <span className="tour-task-topline"><strong>{task.title}</strong><span className="tour-task-indicators">{task.members.length > 1 ? <small className="note-count" title={`${t('sharing')}: ${task.members.map((member) => member.name).join(', ')}`}><Icon name="users" />{task.members.length}</small> : null}<small>{task.updated}</small></span></span>
       <span className="tour-task-note">{task.note}</span>
-      {task.template === t('tourTodoTemplate') ? <span className="tour-task-checklist"><Icon name="check" />{completed}/{task.entries.length} {t('tourItemsDone')}</span> : null}
+      <ChecklistProgress counts={tourProgress(task)} t={t} />
       <span className="tour-task-meta"><span><Icon name="status" />{task.status}</span><span><Icon name="tag" />{task.category}</span>{task.followUp !== 'none' ? <span data-overdue={task.followUp === 'overdue'}><Icon name="calendarX" />{task.followUpLabel}</span> : null}</span>
       <span className="tour-task-open">{t('tourOpenTask')} <Icon name="back" /></span>
     </button>
   );
 }
 
-function TourTaskDetail({ onBack, task, t }: { onBack: () => void; task: TourTask; t: Translate }) {
+function TourTaskDetail({ boardName, onBack, onCheck, task, t }: {
+  boardName: string;
+  onBack: () => void;
+  onCheck: (id: string, checked: boolean) => void;
+  task: TourTask;
+  t: Translate;
+}) {
   return (
     <section className="tour-task-detail" data-color={task.color}>
-      <header><button aria-label={t('backToWall')} onClick={onBack} type="button"><Icon name="back" /></button><div><p className="detail-kicker">{task.template}</p><h3>{task.title}</h3></div><TourMembers members={task.members} /></header>
+      <header>
+        <button onClick={onBack} title={t('backToWall')} type="button">
+          <Icon name="back" />
+          <span><span className="detail-kicker">{boardName}</span><strong>{task.title}</strong></span>
+        </button>
+        <TourMembers members={task.members} />
+      </header>
       <div className="tour-task-description"><small>{t('tourDescriptionLabel')}</small><p>{task.description}</p></div>
       <div className="tour-task-detail-fields"><span><small>{t('status')}</small><strong>{task.status}</strong></span><span><small>{t('category')}</small><strong>{task.category}</strong></span><span><small>{t('followUp')}</small><strong>{task.followUpLabel || t('noFollowUp')}</strong></span></div>
-      <div className="tour-task-detail-notes"><header><h4>{t('notes')}</h4><span>{task.entries.length} {t('tourItems')}</span></header>{task.entries.map((entry) => <div className="tour-entry-row" key={entry.id}><span className="tour-entry-check" data-done={entry.done}>{entry.done ? <Icon name="check" /> : null}</span><span><strong>{entry.text}</strong><small>{entry.author} · {entry.time}</small></span></div>)}</div>
+      <div className="tour-task-detail-notes">
+        <header><h4>{t('notes')}</h4><ChecklistProgress counts={tourProgress(task)} t={t} /></header>
+        {task.entries.map((entry) => (
+          <div className="tour-entry-row" key={entry.id}>
+            {entry.done !== undefined && (
+              <input
+                aria-label={entry.text}
+                checked={entry.done}
+                className="tour-entry-check"
+                onChange={(event) => onCheck(entry.id, event.target.checked)}
+                type="checkbox"
+              />
+            )}
+            <span><strong>{entry.text}</strong><small>{entry.author} · {entry.time}</small></span>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
@@ -243,7 +283,7 @@ function TourMembers({ members }: { members: TourMember[] }) {
   return <span className="member-chip-strip tour-member-list">{members.map((member) => <span className={`member-chip ${member.id === 'bjarke' ? 'member-chip-owner' : ''}`} key={member.id} title={`${member.name} · ${member.role}`}><Icon name={member.kind === 'group' ? 'users' : member.id === 'bjarke' ? 'crown' : 'user'} />{member.name}</span>)}</span>;
 }
 
-function TourNavButton({ active, icon, label, onClick }: { active: boolean; icon: 'list' | 'templates' | 'settings' | 'user'; label: string; onClick: () => void }) {
+function TourNavButton({ active, icon, label, onClick }: { active: boolean; icon: 'list' | 'settings' | 'user'; label: string; onClick: () => void }) {
   return <button aria-current={active ? 'page' : undefined} onClick={onClick} type="button"><Icon name={icon} />{label}</button>;
 }
 

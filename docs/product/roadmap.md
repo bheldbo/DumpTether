@@ -1,7 +1,7 @@
 # DumpTether Roadmap
 
 This roadmap is directional. The product should stay plain, fast, and focused
-on a personal task wall, structured notes, templates, filters, and a simple
+on a personal task wall, notes, checklists, filters, and a simple
 archive.
 
 The repository has moved beyond several original phases. Current product
@@ -24,9 +24,9 @@ terminology and priorities are defined in `product-brief.md`.
 - PostgreSQL persistence.
 - Tasks with compact note history.
 - Direct archive and reopen with retained task history.
-- Basic templates, custom fields, and board filters.
+- Board filters and legacy field storage.
 
-## v0.2 Templates, Filters, and Search Hardening
+## v0.2 Checklists, Filters, and Search Hardening
 
 - Simpler task wall interaction.
 - Task cards that can be scanned like a sticker wall.
@@ -34,8 +34,8 @@ terminology and priorities are defined in `product-brief.md`.
 - User-selected task colors.
 - Faster note entry on tasks.
 - Cleaner note history with less timeline ceremony.
-- Reusable filters over task text, status, board, archive state, dates, and custom fields.
-- Search examples and inline help for templates and filters, including custom field queries.
+- Reusable filters over task text, status, board, archive state, and dates.
+- Search examples and inline help for filters. Task template UI is retired pending reconsideration.
 
 ## v0.3 Desktop Online Wrapper
 

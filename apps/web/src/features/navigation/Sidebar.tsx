@@ -47,7 +47,6 @@ export function Sidebar({
   onLeaveWorkspaceAccess,
   onOpenAccount,
   onOpenSettings,
-  onOpenTemplates,
   onOpenTour,
   onRefresh,
   onResizeStart,
@@ -59,7 +58,6 @@ export function Sidebar({
   sidebarIsCollapsed,
   t,
   temporarySessionIsActive,
-  templateCount,
   syncRoots,
   workspaceAccessIsEnabled,
   workspace,
@@ -79,7 +77,6 @@ export function Sidebar({
   onLeaveWorkspaceAccess: (workspaceId: string) => Promise<void>;
   onOpenAccount: () => void;
   onOpenSettings: () => void;
-  onOpenTemplates: () => void;
   onOpenTour: () => void;
   onRefresh: () => void;
   onResizeStart: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -94,7 +91,6 @@ export function Sidebar({
   sidebarIsCollapsed: boolean;
   t: Translate;
   temporarySessionIsActive: boolean;
-  templateCount: number;
   syncRoots: SyncRootResponse[];
   workspaceAccessIsEnabled: boolean;
   workspace: WorkspaceResponse | null;
@@ -664,20 +660,6 @@ export function Sidebar({
               <span className="nav-label">{t('tour')}</span>
             </button>
           ) : null}
-          <button
-            aria-current={mode === 'templates' ? 'page' : undefined}
-            className="nav-item"
-            disabled={!workspaceAccessIsEnabled}
-            onClick={() => {
-              onOpenTemplates();
-              closeMobileSidebar();
-            }}
-            type="button"
-          >
-            <Icon name="templates" />
-            <span className="nav-label">{t('templates')}</span>
-            <span className="nav-count">{templateCount}</span>
-          </button>
           <button
             className="nav-item"
             disabled={!workspaceAccessIsEnabled}

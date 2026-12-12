@@ -24,8 +24,8 @@ export function HelpSection({
           <p>{t('faqTasksAnswer')}</p>
         </details>
         <details>
-          <summary>{t('faqTemplatesQuestion')}</summary>
-          <p>{t('faqTemplatesAnswer')}</p>
+          <summary>{t('faqChecklistQuestion')}</summary>
+          <p>{t('faqChecklistAnswer')}</p>
         </details>
         <details>
           <summary>{t('faqArchiveQuestion')}</summary>

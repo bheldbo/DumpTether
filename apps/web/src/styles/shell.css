@@ -95,9 +95,7 @@
 .section-heading button,
 .timeline-form button,
 .dialog-actions button,
-.board-header button,
-.template-editor button,
-.template-picker-row {
+.board-header button {
   border: 1px solid #cbd5df;
   border-radius: 7px;
   background: #ffffff;
@@ -366,9 +364,7 @@
 .auth-submit-button:hover,
 .auth-secondary-button:hover,
 .new-task-button:hover,
-.board-header button:hover,
-.template-editor button:hover,
-.template-picker-row:hover {
+.board-header button:hover {
   border-color: #aac1c4;
   background: #edf6f5;
   color: #184c48;

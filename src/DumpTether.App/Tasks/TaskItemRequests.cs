@@ -32,7 +32,8 @@ public sealed record CreateTaskItemRequest(
     Guid? ProjectId = null,
     [MaxLength(120)] string? Category = null,
     Guid? ClientGeneratedId = null,
-    Guid? ParentTaskItemId = null);
+    Guid? ParentTaskItemId = null,
+    [MaxLength(4000)] string? Description = null);
 
 public sealed record UpdateTaskItemRequest(
     [MaxLength(500)] string? Title = null,
@@ -41,18 +42,21 @@ public sealed record UpdateTaskItemRequest(
     [MaxLength(7)] string? Color = null,
     DateTimeOffset? FollowUpAt = null,
     Dictionary<Guid, JsonElement>? FieldValues = null,
-    Guid? ProjectId = null);
+    Guid? ProjectId = null,
+    [MaxLength(4000)] string? Description = null);
 
 public sealed record AddTaskTimelineEntryRequest(
     [MaxLength(4000)]
     string? Note,
     Dictionary<Guid, JsonElement>? FieldValues = null,
-    Guid? ClientGeneratedId = null);
+    Guid? ClientGeneratedId = null,
+    bool? IsChecked = null);
 
 public sealed record UpdateTaskTimelineEntryRequest(
     [MaxLength(4000)]
     string? Note,
-    Dictionary<Guid, JsonElement>? FieldValues = null);
+    Dictionary<Guid, JsonElement>? FieldValues = null,
+    bool? IsChecked = null);
 
 public sealed record ReopenTaskItemRequest(
     [MaxLength(4000)] string? Note = null);

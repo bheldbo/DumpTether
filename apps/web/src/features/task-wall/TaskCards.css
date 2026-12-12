@@ -1,0 +1,94 @@
+/* Expansion belongs to an individual note, even in a row of short tasks. */
+.task-board[data-focus-mode="false"] .task-grid {
+  align-items: start;
+  align-content: start;
+}
+
+.task-grid .task-card[data-expanded="false"] {
+  box-shadow: inset 0 1px 0 #ffffff60, 0 2px 3px #202d3b16, 0 6px 12px #202d3b0d;
+}
+
+.task-card-button .task-card-latest {
+  min-height: 0;
+  -webkit-line-clamp: 3;
+}
+
+.task-card-subtask-notes {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding-block-start: 4px;
+  border-block-start: 1px solid var(--task-note-chip-border);
+}
+
+.task-card-subtask-heading {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 8px;
+  font-size: .73rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.task-card-subtask-heading > span { opacity: .8; }
+.subtask-total { margin-inline-start: .2em; font-variant-numeric: tabular-nums; }
+
+.task-card-subtask-list { display: grid; min-width: 0; gap: 4px; }
+
+.task-card-subtask-notes button {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  cursor: pointer;
+  color: inherit;
+}
+
+.task-card-subtask-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--task-note-chip-border);
+  border-inline-start-width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(110deg, transparent 70%, #00000006), var(--task-note-color);
+  box-shadow: 0 1px 2px #202d3b20;
+  text-align: start;
+  font-size: .82rem;
+  font-weight: 620;
+  line-height: 1.3;
+}
+
+.task-card-subtask-notes .task-card-subtask-note { color: var(--task-note-text); }
+.task-card-subtask-note > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-card-subtask-note .checklist-progress { gap: .25em; font-size: .68rem; }
+.task-card-subtask-note progress { display: none; }
+
+.task-card-subtask-overflow {
+  min-height: 28px;
+  padding: 2px 9px;
+  border: 1px dashed currentColor;
+  border-radius: 12px;
+  background: transparent;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-card-subtask-notes button:disabled {
+  z-index: auto;
+  pointer-events: none;
+}
+
+.task-card-subtask-notes button:is(:hover, :focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .task-card-subtask-note, .task-card-subtask-overflow { min-height: 40px; }
+}

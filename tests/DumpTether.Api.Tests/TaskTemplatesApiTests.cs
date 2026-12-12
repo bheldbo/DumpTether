@@ -609,6 +609,20 @@ public sealed class TaskTemplatesApiTests
     }
 
     [Fact]
+    public async Task LegacyTaskWithRequiredEntryField_AcceptsPlainAndCheckboxNotes()
+    {
+        using var factory = new DumpTetherApiFactory();
+        using var client = factory.CreateClient();
+        var template = await CreateTodoTemplateAsync(client);
+        var task = await CreateTaskItemAsync(client, "Legacy", template.Id, new Dictionary<Guid, object?>());
+        await PostTimelineEntryAsync(client, task.Id, new { note = "Plain text" });
+        var updated = await PostTimelineEntryAsync(client, task.Id,
+            new { note = "Check me", isChecked = false });
+        Assert.Equal(2, updated.NoteCount);
+        Assert.Equal((0, 1), (updated.CheckedCount, updated.CheckboxCount));
+    }
+
+    [Fact]
     public async Task PatchTaskTimeline_UpdatesExistingEntryFieldValue()
     {
         using var factory = new DumpTetherApiFactory();

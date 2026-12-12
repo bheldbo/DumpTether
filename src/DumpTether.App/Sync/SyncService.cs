@@ -1083,7 +1083,8 @@ internal sealed class SyncService : ISyncService
                         localTask.FollowUpAt,
                         remoteFieldValues,
                         BuildRemoteTimelineEntryPayload(localTask, remoteTemplate.LocalToRemoteFieldIds),
-                        remoteParentTaskItemId),
+                        remoteParentTaskItemId,
+                        localTask.Description),
                     cancellationToken);
 
                 mapping.LinkRemote(
@@ -1141,7 +1142,8 @@ internal sealed class SyncService : ISyncService
                         localTask.Category,
                         localTask.Color,
                         localTask.FollowUpAt,
-                        remoteFieldPayload),
+                        remoteFieldPayload,
+                        localTask.Description ?? string.Empty),
                     cancellationToken);
 
                 mapping.LinkRemote(
@@ -1362,7 +1364,8 @@ internal sealed class SyncService : ISyncService
                 string.IsNullOrWhiteSpace(entry.Details) ? null : entry.Details,
                 CloudSyncTemplatePayloadMapper.BuildRemoteFieldValuePayload(
                     entry,
-                    localToRemoteFieldIds)))
+                    localToRemoteFieldIds),
+                entry.IsChecked))
             .ToList();
 
         return entries.Count == 0 ? null : entries;
@@ -1397,6 +1400,11 @@ internal sealed class SyncService : ISyncService
                 remoteEntry.Id,
                 string.IsNullOrWhiteSpace(remoteEntry.Details) ? null : remoteEntry.Details,
                 remoteEntry.OccurredAt);
+            if (remoteEntry.IsChecked is bool isChecked)
+            {
+                localTask.SetNoteChecked(localEntry.Id, isChecked, remoteEntry.OccurredAt);
+            }
+
             changed = true;
 
             var fieldValues = CloudSyncTemplatePayloadMapper.BuildLocalFieldValuePayload(
@@ -1618,6 +1626,7 @@ internal sealed class SyncService : ISyncService
     private static bool HeaderDiffers(TaskItem localTask, CloudSyncTaskResponse remoteTask)
     {
         return !string.Equals(localTask.Title, remoteTask.Title, StringComparison.Ordinal) ||
+            !string.Equals(localTask.Description, remoteTask.Description, StringComparison.Ordinal) ||
             !string.Equals(localTask.Status, remoteTask.Status, StringComparison.Ordinal) ||
             !string.Equals(localTask.Category, remoteTask.Category, StringComparison.Ordinal) ||
             !string.Equals(localTask.Color, remoteTask.Color, StringComparison.OrdinalIgnoreCase) ||
@@ -1826,6 +1835,7 @@ internal sealed class SyncService : ISyncService
         var originalTouchedAt = localTask.LastTouchedAt;
 
         localTask.Rename(remoteTask.Title, occurredAt);
+        localTask.SetDescription(remoteTask.Description, occurredAt);
         localTask.ChangeStatus(remoteTask.Status, occurredAt);
         localTask.ChangeCategory(remoteTask.Category, occurredAt);
         localTask.ChangeColor(remoteTask.Color, occurredAt);

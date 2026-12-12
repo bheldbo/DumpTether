@@ -795,6 +795,10 @@ namespace DumpTether.Data.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("description");
+
                     b.Property<DateTimeOffset?>("FollowUpAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("follow_up_at");
@@ -1002,6 +1006,10 @@ namespace DumpTether.Data.Sqlite.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT")
                         .HasColumnName("details");
+
+                    b.Property<bool?>("IsChecked")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_checked");
 
                     b.Property<string>("Kind")
                         .IsRequired()

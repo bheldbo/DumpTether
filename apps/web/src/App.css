@@ -5,3 +5,4 @@
 @import './styles/panels.css';
 @import './styles/product-tour.css';
 @import './styles/responsive.css';
+@import './features/timeline/TimelinePanel.css';

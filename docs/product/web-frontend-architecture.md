@@ -42,12 +42,12 @@ Current frontend boundaries:
 - `features/sharing/`: board/task sharing modal, pending invite chips, member chips, and task share strip.
 - `features/settings/`: account, auth, settings, status, and archive-reason panels.
 - `features/task-wall/`: wall-level loading, creation, and batch action controls.
-- `features/templates/`: template list/page flow plus the field editor, row/cell layout controls, and template previews.
-- `features/timeline/`: note and entry-field behavior for a task.
+- `features/timeline/`: note composition, editing and serialized note writes in useTaskNotes.
 - `features/task-detail/`: task-specific dialogs, category editing, and detail interactions.
 - `styles/`: source CSS modules imported by `App.css`. Vite still bundles and minifies them into release assets.
 - `taskUtils.ts`: task wall filtering, card state, and color helpers.
-- `templateFieldUtils.ts`: template field shape, entry field defaults, and validation helpers used by UI.
+- `components/ChecklistProgress.tsx`: shared rendering of server totals. `features/task-wall/mergeTaskDetail.ts` reconciles a child edit against its previous contribution.
+- `features/task-wall/SubtaskPreviews.tsx`: wall disclosure. TaskBoard retains expansion across detail navigation.
 - `templateLayout.ts`: grid/layout calculations for template header and entry fields.
 - `workspaceCache.ts`: first-party board snapshot cache for fast workspace/view switching.
 - `appUtils.ts`: browser/runtime helpers, formatting, URL state, role display, and generic error text.
@@ -55,7 +55,7 @@ Current frontend boundaries:
 
 ## Direction
 
-The next refactors should move these remaining surfaces out of `App.tsx`:
+Keep these surfaces outside `App.tsx`:
 
 - sidebar and board navigation
 - workspace header and member/share controls

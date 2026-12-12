@@ -874,6 +874,14 @@ public sealed class SharingApiTests
         parentDetailResponse.EnsureSuccessStatusCode();
         childDetailResponse.EnsureSuccessStatusCode();
         childUpdateResponse.EnsureSuccessStatusCode();
+        var children = await sharedClient.GetFromJsonAsync<List<TaskItemSummaryResponse>>(
+            $"/api/tasks/{parent.Id}/subtasks");
+        Assert.Equal(child.Id, Assert.Single(children!).Id);
+        var flatWall = await sharedClient.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks");
+        Assert.Equal(parent.Id, Assert.Single(flatWall!).Id);
+        var syncWall = await sharedClient.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks?includeChildTasks=true");
+        Assert.Equal(2, syncWall!.Count);
+        Assert.Contains(syncWall, task => task.Id == child.Id);
         var childDetail = (await childDetailResponse.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!;
         Assert.Empty(childDetail.Shares);
     }

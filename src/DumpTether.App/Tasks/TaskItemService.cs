@@ -129,13 +129,7 @@ internal sealed class TaskItemService : ITaskItemService
                     includeDeleted: true,
                     cancellationToken);
 
-                return MapDetail(
-                    existingTaskItem,
-                    existingTemplate,
-                    await GetTaskSyncStateAsync(
-                        existingTaskItem.WorkspaceId,
-                        existingTaskItem.Id,
-                        cancellationToken));
+                return await MapCurrentDetailAsync(existingTaskItem, existingTemplate, cancellationToken);
             }
         }
 
@@ -179,6 +173,7 @@ internal sealed class TaskItemService : ITaskItemService
 
         ValidateRequiredFieldValues(taskTemplate, request.FieldValues);
         ApplyFieldValues(taskItem, taskTemplate, request.FieldValues, now);
+        taskItem.SetDescription(request.Description, now);
 
         await _taskItemRepository.AddAsync(taskItem, cancellationToken);
         await _taskItemRepository.SaveChangesAsync(cancellationToken);
@@ -200,10 +195,7 @@ internal sealed class TaskItemService : ITaskItemService
                 cancellationToken);
         }
 
-        return MapDetail(
-            taskItem,
-            taskTemplate,
-            await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskItemDetailResponse?> CreateSubtaskAsync(
@@ -254,13 +246,12 @@ internal sealed class TaskItemService : ITaskItemService
             return null;
         }
 
-        var query = await BuildQueryAsync(
-            context.WorkspaceId,
-            context.IsSharedOnly,
-            new TaskItemListRequest(Scope: TaskItemListScope.All),
-            cancellationToken);
-        query = query with { ParentTaskItemId = parentTaskItemId };
-        var subtasks = await _taskItemRepository.ListAsync(query, cancellationToken);
+        var subtasks = (await _taskItemRepository.ListChildrenByParentIdsAsync(
+            context.WorkspaceId, [parent.Id], trackChanges: false, cancellationToken))
+            .Where(item => item.ArchivedAt is null)
+            .OrderByDescending(item => item.LastTouchedAt)
+            .ThenBy(item => item.Id)
+            .ToArray();
         var syncStates = await _syncService.ListTaskSyncStatesAsync(
             context.WorkspaceId,
             subtasks.Select(taskItem => taskItem.Id).ToArray(),
@@ -340,26 +331,12 @@ internal sealed class TaskItemService : ITaskItemService
             cancellationToken,
             currentSession);
 
-        var remainingSubtasks = (await _taskItemRepository.ListChildrenByParentIdsAsync(
-            context.WorkspaceId,
-            [parent.Id],
-            trackChanges: false,
-            cancellationToken))
-            .Where(item => item.ArchivedAt is null)
-            .OrderByDescending(item => item.LastTouchedAt)
-            .ThenBy(item => item.Id)
-            .ToArray();
         var taskTemplate = await ResolveTaskTemplateForDetailAsync(
             parent,
             includeDeleted: true,
             cancellationToken);
 
-        return MapDetail(
-            parent,
-            taskTemplate,
-            await GetTaskSyncStateAsync(parent.WorkspaceId, parent.Id, cancellationToken),
-            remainingSubtasks.Length,
-            MapSubtaskPreviews(remainingSubtasks));
+        return await MapCurrentDetailAsync(parent, taskTemplate, cancellationToken);
     }
 
     private async Task<DevelopmentWorkspaceContext> GetRequiredWorkspaceContextAsync(
@@ -517,20 +494,8 @@ internal sealed class TaskItemService : ITaskItemService
             taskItem,
             includeDeleted: true,
             cancellationToken);
-        var readableSubtasks = (await _taskItemRepository.ListChildrenByParentIdsAsync(
-            context.WorkspaceId,
-            [taskItem.Id],
-            trackChanges: false,
-            cancellationToken))
-            .Where(child => child.ArchivedAt is null)
-            .ToArray();
 
-        return MapDetail(
-            taskItem,
-            taskTemplate,
-            await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken),
-            readableSubtasks.Length,
-            MapSubtaskPreviews(readableSubtasks));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
     public async Task<TaskItemDetailResponse?> UpdateAsync(
         Guid id,
@@ -583,6 +548,11 @@ internal sealed class TaskItemService : ITaskItemService
             taskItem.Rename(request.Title, now);
         }
 
+        if (request.Description is not null)
+        {
+            taskItem.SetDescription(request.Description, now);
+        }
+
         if (request.Status is not null)
         {
             taskItem.ChangeStatus(request.Status, now);
@@ -620,7 +590,7 @@ internal sealed class TaskItemService : ITaskItemService
             cancellationToken,
             currentSession);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<CopyTaskItemsResponse> CopyAsync(
@@ -697,7 +667,7 @@ internal sealed class TaskItemService : ITaskItemService
             .ToArray();
 
         var now = _clock.UtcNow;
-        var copiedTasks = new List<TaskItemDetailResponse>();
+        var copies = new List<(TaskItem Task, TaskTemplate? Template)>();
         var copiedTaskEntitiesBySourceId = new Dictionary<Guid, TaskItem>();
         var copiedTemplatesBySourceId = new Dictionary<Guid, CopiedTemplate>();
 
@@ -733,6 +703,7 @@ internal sealed class TaskItemService : ITaskItemService
                 now,
                 templateCopy?.Template.Id);
 
+            copiedTask.SetDescription(sourceTask.Description, now);
             if (!string.IsNullOrWhiteSpace(sourceTask.Category))
             {
                 copiedTask.ChangeCategory(sourceTask.Category, now);
@@ -776,10 +747,17 @@ internal sealed class TaskItemService : ITaskItemService
 
             await _taskItemRepository.AddAsync(copiedTask, cancellationToken);
             copiedTaskEntitiesBySourceId[sourceTask.Id] = copiedTask;
-            copiedTasks.Add(MapDetail(copiedTask, templateCopy?.Template));
+            copies.Add((copiedTask, templateCopy?.Template));
         }
 
         await _taskItemRepository.SaveChangesAsync(cancellationToken);
+
+        var children = copies.Select(copy => copy.Task).ToLookup(task => task.ParentTaskItemId);
+        var copiedTasks = copies.Select(copy =>
+        {
+            var previews = MapSubtaskPreviews(children[copy.Task.Id]);
+            return MapDetail(copy.Task, copy.Template, null, previews.Count, previews);
+        }).ToList();
 
         foreach (var copiedTask in copiedTasks)
         {
@@ -868,7 +846,7 @@ internal sealed class TaskItemService : ITaskItemService
             return null;
         }
 
-        if (request.Note is null && (request.FieldValues is null || request.FieldValues.Count == 0))
+        if (request.Note is null && !request.IsChecked.HasValue && request.FieldValues is not { Count: > 0 })
         {
             throw new ValidationException("Note text or entry fields are required.");
         }
@@ -882,6 +860,11 @@ internal sealed class TaskItemService : ITaskItemService
         if (request.Note is not null)
         {
             taskItem.EditNote(entryId, request.Note, now);
+        }
+
+        if (request.IsChecked.HasValue)
+        {
+            taskItem.SetNoteChecked(entryId, request.IsChecked.Value, now);
         }
 
         ApplyTimelineEntryFieldValues(
@@ -900,10 +883,7 @@ internal sealed class TaskItemService : ITaskItemService
             cancellationToken,
             timelineEntryId: entryId);
 
-        return MapDetail(
-            taskItem,
-            taskTemplate,
-            await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskItemDetailResponse?> DeleteTimelineEntryAsync(
@@ -932,7 +912,7 @@ internal sealed class TaskItemService : ITaskItemService
             includeDeleted: true,
             cancellationToken);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskItemDetailResponse?> AddTimelineEntryAsync(
@@ -964,22 +944,24 @@ internal sealed class TaskItemService : ITaskItemService
         if (request.ClientGeneratedId.HasValue &&
             taskItem.TimelineEntries.Any(entry => entry.Id == request.ClientGeneratedId.Value))
         {
-            return MapDetail(
-                taskItem,
-                taskTemplate,
-                await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+            return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
         }
 
         var entry = request.ClientGeneratedId.HasValue
             ? taskItem.AddNote(request.ClientGeneratedId.Value, request.Note, now)
             : taskItem.AddNote(request.Note, now);
+        if (request.IsChecked.HasValue)
+        {
+            taskItem.SetNoteChecked(entry.Id, request.IsChecked.Value, now);
+        }
+
         ApplyTimelineEntryFieldValues(
             taskItem,
             entry.Id,
             taskTemplate,
             request.FieldValues,
             now,
-            requireRequiredFields: true);
+            requireRequiredFields: request.FieldValues is { Count: > 0 });
 
         await _taskItemRepository.SaveChangesAsync(cancellationToken);
         await PublishTaskEventAsync(
@@ -988,7 +970,7 @@ internal sealed class TaskItemService : ITaskItemService
             now,
             cancellationToken);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskItemDetailResponse?> ArchiveAsync(
@@ -1032,7 +1014,7 @@ internal sealed class TaskItemService : ITaskItemService
             includeDeleted: true,
             cancellationToken);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskItemDetailResponse?> ReopenAsync(
@@ -1062,7 +1044,7 @@ internal sealed class TaskItemService : ITaskItemService
             includeDeleted: true,
             cancellationToken);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskItemBatchResponse> ReopenAsync(
@@ -1241,7 +1223,7 @@ internal sealed class TaskItemService : ITaskItemService
             includeDeleted: true,
             cancellationToken);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskShareLinkResponse?> CreateShareLinkAsync(
@@ -1461,7 +1443,7 @@ internal sealed class TaskItemService : ITaskItemService
             includeDeleted: true,
             cancellationToken);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<TaskItemDetailResponse?> UpdateShareRoleAsync(
@@ -1492,7 +1474,7 @@ internal sealed class TaskItemService : ITaskItemService
             includeDeleted: true,
             cancellationToken);
 
-        return MapDetail(taskItem, taskTemplate, await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken));
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
 
     public async Task<bool> LeaveShareAsync(
@@ -1901,7 +1883,7 @@ internal sealed class TaskItemService : ITaskItemService
             string.Equals(sort.Direction, "desc", StringComparison.OrdinalIgnoreCase),
             _clock.UtcNow,
             ParentTaskItemId: null,
-            request.IncludeChildTasks || limitToSharedAccess);
+            request.IncludeChildTasks);
     }
 
     private async Task<SavedViewFilterRequest> GetSavedViewFilterAsync(
@@ -2221,6 +2203,11 @@ internal sealed class TaskItemService : ITaskItemService
 
     private static void ValidateTimelineEntryHasContent(AddTaskTimelineEntryRequest request)
     {
+        if (request.IsChecked.HasValue && string.IsNullOrWhiteSpace(request.Note))
+        {
+            throw new ValidationException("Checkbox entries require text.");
+        }
+
         if (!string.IsNullOrWhiteSpace(request.Note) ||
             FieldValuesContainMeaningfulContent(request.FieldValues))
         {
@@ -2334,6 +2321,10 @@ internal sealed class TaskItemService : ITaskItemService
                      .OrderBy(entry => entry.OccurredAt))
         {
             var copiedEntry = copiedTask.AddNote(entry.Details!, occurredAt);
+            if (entry.IsChecked.HasValue)
+            {
+                copiedTask.SetNoteChecked(copiedEntry.Id, entry.IsChecked.Value, occurredAt);
+            }
 
             if (fieldMap is null)
             {
@@ -2502,6 +2493,7 @@ internal sealed class TaskItemService : ITaskItemService
             .ThenByDescending(entry => entry.Id)
             .FirstOrDefault();
         var noteCount = CountNotes(taskItem);
+        var progress = GetChecklistProgress(taskItem, subtaskPreviews);
 
         return new TaskItemSummaryResponse(
             taskItem.Id,
@@ -2520,20 +2512,28 @@ internal sealed class TaskItemService : ITaskItemService
             noteCount,
             MapShares(taskItem),
             syncState,
-            latestTimelineEntry is null
-                ? null
-                : new TaskTimelineEntryResponse(
-                    latestTimelineEntry.Id,
-                    latestTimelineEntry.Kind.ToString(),
-                    latestTimelineEntry.Summary,
-                    latestTimelineEntry.Details,
-                    latestTimelineEntry.OccurredAt,
-                    latestTimelineEntry.UpdatedAt,
-                    MapFieldValues(latestTimelineEntry.FieldValues)),
+            latestTimelineEntry is null ? null : MapTimelineEntry(latestTimelineEntry),
             taskItem.ParentTaskItemId,
             subtaskCount,
             MapBuiltInTemplateKind(taskTemplate),
-            subtaskPreviews ?? []);
+            subtaskPreviews ?? [],
+            progress.Checked,
+            progress.Total,
+            taskItem.Description);
+    }
+
+    private async Task<TaskItemDetailResponse> MapCurrentDetailAsync(
+        TaskItem taskItem,
+        TaskTemplate? template,
+        CancellationToken cancellationToken)
+    {
+        // Direct children inherit access from the already-authorized root.
+        var previews = taskItem.ParentTaskItemId.HasValue
+            ? Array.Empty<TaskSubtaskPreviewResponse>()
+            : MapSubtaskPreviews(await _taskItemRepository.ListChildrenByParentIdsAsync(
+                taskItem.WorkspaceId, [taskItem.Id], trackChanges: false, cancellationToken));
+        var syncState = await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken);
+        return MapDetail(taskItem, template, syncState, previews.Count, previews);
     }
 
     private static TaskItemDetailResponse MapDetail(
@@ -2543,6 +2543,7 @@ internal sealed class TaskItemService : ITaskItemService
         int subtaskCount = 0,
         IReadOnlyList<TaskSubtaskPreviewResponse>? subtaskPreviews = null)
     {
+        var progress = GetChecklistProgress(taskItem, subtaskPreviews);
         return new TaskItemDetailResponse(
             taskItem.Id,
             taskItem.WorkspaceId,
@@ -2579,7 +2580,38 @@ internal sealed class TaskItemService : ITaskItemService
             taskItem.ParentTaskItemId,
             subtaskCount,
             MapBuiltInTemplateKind(taskTemplate),
-            subtaskPreviews ?? []);
+            subtaskPreviews ?? [],
+            progress.Checked,
+            progress.Total,
+            taskItem.Description);
+    }
+
+    private static (int Checked, int Total) GetChecklistProgress(
+        TaskItem taskItem,
+        IReadOnlyList<TaskSubtaskPreviewResponse>? children = null)
+    {
+        var completed = 0;
+        var total = 0;
+        foreach (var entry in taskItem.TimelineEntries)
+        {
+            if (entry.DeletedAt is null && entry.Kind == TaskTimelineEntryKind.NoteAdded &&
+                entry.IsChecked is bool isChecked)
+            {
+                total++;
+                if (isChecked)
+                {
+                    completed++;
+                }
+            }
+        }
+
+        foreach (var child in children ?? [])
+        {
+            completed += child.CheckedCount;
+            total += child.CheckboxCount;
+        }
+
+        return (completed, total);
     }
 
     private static IReadOnlyList<TaskSubtaskPreviewResponse> MapSubtaskPreviews(
@@ -2587,12 +2619,13 @@ internal sealed class TaskItemService : ITaskItemService
         .Where(taskItem => taskItem.ArchivedAt is null)
         .OrderByDescending(taskItem => taskItem.LastTouchedAt)
         .ThenBy(taskItem => taskItem.Id)
-        .Take(3)
-        .Select(taskItem => new TaskSubtaskPreviewResponse(
-            taskItem.Id,
-            taskItem.Title,
-            taskItem.Status,
-            taskItem.Color))
+        .Select(taskItem =>
+        {
+            var progress = GetChecklistProgress(taskItem);
+            return new TaskSubtaskPreviewResponse(
+                taskItem.Id, taskItem.Title, taskItem.Status, taskItem.Color,
+                progress.Checked, progress.Total);
+        })
         .ToArray();
 
     private async Task<IReadOnlyDictionary<Guid, TaskTemplate>> LoadSummaryTemplatesAsync(
@@ -2622,7 +2655,8 @@ internal sealed class TaskItemService : ITaskItemService
             entry.Details,
             entry.OccurredAt,
             entry.UpdatedAt,
-            MapFieldValues(entry.FieldValues));
+            MapFieldValues(entry.FieldValues),
+            entry.IsChecked);
     }
 
     private static IReadOnlyList<FieldValueResponse> MapFieldValues(

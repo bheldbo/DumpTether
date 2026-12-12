@@ -2,7 +2,7 @@
 
 DumpTether is a plain personal task wall for messy work notes.
 
-Everything is a task. A task can be a TODO, a note, a follow-up, a tiny case file, or a sticky reminder. Templates add structure when you need it; colors, categories, follow-up dates, statuses and filters help you find things again without turning the app into Jira.
+Everything is a task. A task can be a TODO, a note, a follow-up, a tiny case file, or a sticky reminder. Add an optional description and text or checkbox notes. Colors, categories, follow-up dates, statuses and filters help you find things again without turning the app into Jira.
 
 DumpTether runs in two connected shapes. The hosted website uses ASP.NET Core and PostgreSQL. The Windows/Linux desktop app uses the same React UI and C# domain/application logic against a local SQLite sidecar, then optionally signs in to a configured DumpTether server to synchronize selected boards.
 
@@ -10,8 +10,7 @@ DumpTether runs in two connected shapes. The hosted website uses ASP.NET Core an
 
 - Create boards. A board is the main space for a set of tasks.
 - Use walls inside a board: `All tasks` and `Archive`.
-- Create task templates with header fields and per-entry fields.
-- Build simple note/TODO-like entry layouts from template rows and cells.
+- Expand subtasks on the wall and see combined checklist progress.
 - Add tasks as sticky-note style cards.
 - Break a task into one level of subtasks without cluttering the main wall.
 - Color-code tasks and boards.
