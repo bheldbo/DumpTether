@@ -65,3 +65,36 @@ label {
   font-weight: 680;
 }
 
+.inline-text-editor {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(1lh, auto);
+}
+
+.inline-text-editor > :is(span, textarea) {
+  grid-area: 1 / 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.inline-text-editor > span { visibility: hidden; }
+
+.inline-text-editor > textarea {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  resize: none;
+  overflow: hidden;
+  color: inherit;
+  background: transparent;
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+  cursor: text;
+}
+

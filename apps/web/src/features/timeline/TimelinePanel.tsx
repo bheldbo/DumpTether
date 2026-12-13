@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { InlineTextEditor } from '../../components/InlineTextEditor';
 import { Icon } from '../../components/Icon';
 import { FieldValueList } from '../../fieldRenderers';
 import type { Translate } from '../../localization';
@@ -46,7 +47,7 @@ export function TimelinePanel(props: TimelineProps) {
 
 type ReportDirty = (source: string, dirty: boolean) => void;
 
-function NoteComposer({ onAdd, onDirty, t }: {
+export function NoteComposer({ onAdd, onDirty, t }: {
   onAdd: NoteActions['onAddTimelineEntry'];
   onDirty: ReportDirty;
   t: Translate;
@@ -114,6 +115,7 @@ function NoteEntry({
   const [draft, setDraft] = useState<string | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [saving, setSaving] = useState(false);
+  const cancelEdit = useRef(false);
   const [pendingCheck, setPendingCheck] = useState<boolean | null>(null);
   const checked = pendingCheck ?? entry.isChecked;
   const dirty = draft !== null && draft !== entry.details;
@@ -172,30 +174,30 @@ function NoteEntry({
         <div className="note-text">
           {draft !== null ? (
             <div className="note-edit" data-dirty={dirty}>
-              <textarea
+              <InlineTextEditor
                 autoFocus
                 aria-label={t('note')}
                 readOnly={saving}
-                onBlur={() => void save()}
+                onBlur={() => { if (!cancelEdit.current) void save(); }}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing) return;
                   if (event.key === 'Escape') {
                     event.stopPropagation();
+                    cancelEdit.current = true;
                     setDraft(null);
                   } else if (event.key === 'Enter' && !event.shiftKey) {
                     event.preventDefault();
                     void save();
                   }
                 }}
-                rows={3}
                 value={draft}
               />
             </div>
           ) : entry.details && (readOnly || isPendingDelete ? (
             <span className="note-body">{entry.details}</span>
           ) : (
-            <button className="note-body" onClick={() => setDraft(entry.details)} type="button">
+            <button className="note-body" onClick={() => { cancelEdit.current = false; setDraft(entry.details); }} type="button">
               {entry.details}
             </button>
           ))}

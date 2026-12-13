@@ -1,5 +1,4 @@
 import {
-  type KeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -14,6 +13,7 @@ import {
   formatRelativeDate,
   toDateInputValue,
 } from '../../appUtils';
+import { InlineTextEditor } from '../../components/InlineTextEditor';
 import { TaskDescription } from './TaskDescription';
 import { ChecklistProgress } from '../../components/ChecklistProgress';
 import type { NoteActions } from '../timeline/useTaskNotes';
@@ -454,6 +454,7 @@ function TaskHeaderEditor({
 
     if (!nextTitle) {
       setTitle(taskItem.title);
+      clearEditingField(options.field);
       return;
     }
 
@@ -497,25 +498,7 @@ function TaskHeaderEditor({
     }
   };
 
-  const handleTextKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') {
-      event.currentTarget.blur();
-    }
-
-    if (event.key === 'Escape') {
-      setTitle(taskItem.title);
-      setStatus(taskItem.status ?? '');
-      setCategory(taskItem.category ?? '');
-      setCategoryProjectId(
-        taskItem.projectId ??
-        getPrimaryProjectIdForCategories(taskItem.category ?? '', projects) ??
-        '',
-      );
-      setFollowUpDate(toDateInputValue(taskItem.followUpAt));
-      setEditingField(null);
-      event.currentTarget.blur();
-    }
-  };
+  const cancelTitle = useRef(false);
 
   if (readOnly) {
     return (
@@ -553,16 +536,24 @@ function TaskHeaderEditor({
       {taskItem.parentTaskItemId && <span className="subtask-kicker">{t('subtask')}</span>}
       <div className="task-title-row task-title-display-row">
         {editingField === 'title' ? (
-          <input
+          <InlineTextEditor
+            singleLine
             aria-label={t('editTask')}
             autoFocus
             className="task-title-input"
             disabled={isSubmitting}
-            onBlur={() => void saveChanges({}, { field: 'title' })}
+            onBlur={() => {
+              if (!cancelTitle.current) void saveChanges({}, { field: 'title' });
+            }}
             onChange={(event) => setTitle(event.target.value)}
-            onKeyDown={handleTextKeyDown}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              event.stopPropagation();
+              cancelTitle.current = true;
+              setTitle(taskItem.title);
+              setEditingField(null);
+            }}
             required
-            type="text"
             value={title}
           />
         ) : (
@@ -570,6 +561,7 @@ function TaskHeaderEditor({
             className="heading-edit-trigger task-heading-trigger"
             onClick={(event) => {
               event.stopPropagation();
+              cancelTitle.current = false;
               setEditingField('title');
             }}
             title={t('editTask')}

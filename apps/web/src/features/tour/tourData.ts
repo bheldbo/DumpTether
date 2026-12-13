@@ -3,6 +3,7 @@ import type { Translate } from '../../localization';
 export type TourSurface = 'wall' | 'settings' | 'account';
 export type TourBoardId = 'work' | 'home' | 'vacation';
 export type TourColor = 'yellow' | 'blue' | 'green' | 'pink';
+export const tourColors: Record<TourColor, string> = { yellow: '#fff1a8', blue: '#a9cdf8', green: '#a7e5be', pink: '#f5b6c5' };
 export type TourFollowUp = 'none' | 'soon' | 'overdue';
 
 export interface TourMember {
@@ -33,6 +34,7 @@ export interface TourTask {
   updated: string;
   members: TourMember[];
   entries: TourEntry[];
+  subtasks: TourTask[];
 }
 
 export interface TourBoard {
@@ -59,6 +61,11 @@ export function buildTourBoards(t: Translate): TourBoard[] {
   const frederikke = person('frederikke', t('tourFrederikke'), t('tourMember'));
   const conferenceCrew = group('conference-crew', t('tourConferenceCrew'), t('tourGroup'));
 
+  function printSubtask(id: string, title: string, note: string, color: TourColor, done: boolean) {
+    return task(id, title, note, '', t('tourConferenceCategory'), t(done ? 'tourStatusDone' : 'tourStatusActive'),
+      color, 'none', '', '2h', [], [entry(`${id}-1`, note, bjarke.name, t('tourToday'), done)]);
+  }
+
   return [
     {
       id: 'work',
@@ -71,6 +78,11 @@ export function buildTourBoards(t: Translate): TourBoard[] {
         task('poster', t('tourPosterTitle'), t('tourPosterNote'), t('tourPosterDescription'), t('tourConferenceCategory'), t('tourStatusWaiting'), 'blue', 'soon', t('tourFriday'), '2h', [bjarke, conferenceCrew], [
           entry('poster-1', t('tourPosterEntryOne'), t('tourBjarke'), t('tourToday')),
           entry('poster-2', t('tourPosterEntryTwo'), t('tourConferenceCrew'), t('tourToday')),
+        ], [
+          printSubtask('proof', t('tourProofTitle'), t('tourProofEntry'), 'yellow', true),
+          printSubtask('logo', t('tourLogoTitle'), t('tourLogoEntry'), 'pink', false),
+          printSubtask('paper', t('tourPaperTitle'), t('tourPaperEntry'), 'green', true),
+          printSubtask('pickup', t('tourPickupTitle'), t('tourPickupEntry'), 'blue', false),
         ]),
         task('catering', t('tourCateringTitle'), t('tourCateringNote'), t('tourCateringDescription'), t('tourConferenceCategory'), t('tourStatusActive'), 'yellow', 'overdue', t('tourYesterday'), '5h', [frederikke, conferenceCrew], [
           entry('catering-1', t('tourCateringEntryOne'), t('tourFrederikke'), t('tourYesterday'), true),
@@ -130,6 +142,8 @@ export function buildTourGuideSteps(t: Translate, desktopRuntime: boolean): Tour
     { id: 'welcome', surface: 'wall', boardId: 'work', title: t('tourStepWelcomeTitle'), body: t('tourStepWelcomeBody') },
     { id: 'boards', surface: 'wall', boardId: 'work', title: t('tourStepBoardsTitle'), body: t('tourStepBoardsBody') },
     { id: 'sharing', surface: 'wall', boardId: 'work', title: t('tourStepSharingTitle'), body: t('tourStepSharingBody') },
+    { id: 'subtasks', surface: 'wall', boardId: 'work', title: t('tourStepSubtasksTitle'), body: t('tourStepSubtasksBody') },
+    { id: 'path', surface: 'wall', boardId: 'work', taskId: 'pickup', title: t('tourStepPathTitle'), body: t('tourStepPathBody') },
     { id: 'packing', surface: 'wall', boardId: 'vacation', taskId: 'packing-together', title: t('tourStepPackingTitle'), body: t('tourStepPackingBody') },
     { id: 'filters', surface: 'wall', boardId: 'work', title: t('tourStepFiltersTitle'), body: t('tourStepFiltersBody') },
     {
@@ -162,8 +176,9 @@ function task(
   updated: string,
   members: TourMember[],
   entries: TourEntry[],
+  subtasks: TourTask[] = [],
 ): TourTask {
-  return { id, title, note, description, category, status, color, followUp, followUpLabel, updated, members, entries };
+  return { id, title, note, description, category, status, color, followUp, followUpLabel, updated, members, entries, subtasks };
 }
 
 function entry(id: string, text: string, author: string, time: string, done?: boolean): TourEntry {
