@@ -11,6 +11,7 @@ import { ToastStack } from './components/ToastStack';
 import { Icon } from './components/Icon';
 import {
   defaultAuthOptions,
+  drawerQuery,
   maxSidebarWidth,
   minSidebarWidth,
   sidebarWidthStorageKey,
@@ -224,13 +225,13 @@ function App() {
   const [selectedTaskReturnTarget, setSelectedTaskReturnTarget] = useState<'wall' | 'parent'>('wall');
   const selectedTaskRef = useRef<TaskItemDetailResponse | null>(null);
   const [sidebarIsCollapsed, setSidebarIsCollapsed] = useState(
-    () => window.matchMedia('(max-width: 620px)').matches,
+    () => window.matchMedia(drawerQuery).matches,
   );
   const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const storedWidth = Number(window.localStorage.getItem(sidebarWidthStorageKey));
+    const storedWidth = Number(window.localStorage.getItem(sidebarWidthStorageKey) ?? 272);
     return Number.isFinite(storedWidth)
       ? clamp(storedWidth, minSidebarWidth, maxSidebarWidth)
-      : 284;
+      : 272;
   });
   const [settingsIsOpen, setSettingsIsOpen] = useState(false);
   const [accountIsOpen, setAccountIsOpen] = useState(false);
@@ -324,7 +325,7 @@ function App() {
   }, [syncRoots]);
 
   useEffect(() => {
-    const mobileSidebarQuery = window.matchMedia('(max-width: 620px)');
+    const mobileSidebarQuery = window.matchMedia(drawerQuery);
     const handleViewportChange = (event: MediaQueryListEvent) => {
       setSidebarIsCollapsed(event.matches);
     };
@@ -2467,7 +2468,7 @@ function App() {
   };
 
   const mobileSidebarIsOpen = !sidebarIsCollapsed &&
-    window.matchMedia('(max-width: 620px)').matches;
+    window.matchMedia(drawerQuery).matches;
 
   return (
     <main

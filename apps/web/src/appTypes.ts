@@ -12,6 +12,7 @@ export const workspaceStorageKey = 'dumptether.workspace';
 export const statusOptionsStorageKey = 'dumptether.statusOptions';
 export const sidebarWidthStorageKey = 'dumptether.sidebarWidth';
 
+export const drawerQuery = '(max-width: 1100px)';
 export const minSidebarWidth = 232;
 export const maxSidebarWidth = 440;
 
