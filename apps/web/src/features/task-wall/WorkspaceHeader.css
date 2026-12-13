@@ -1,0 +1,206 @@
+.workspace-header.wall-heading {
+  --workspace-text: #273432;
+  --workspace-chip-bg: #ffffffa6;
+  --workspace-chip-border: #28393224;
+  --workspace-chip-glow: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 7px 12px;
+  padding: 9px 13px;
+  border: 1px solid color-mix(in srgb, var(--workspace-color) 20%, #d2dcd7);
+  border-inline-start: 4px solid var(--workspace-color);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--workspace-color) 12%, white);
+  box-shadow: none;
+}
+
+.wall-heading-main,
+.wall-heading-sharing,
+.wall-heading-actions {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.wall-heading .wall-heading-title {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.wall-heading .wall-heading-title h1,
+.wall-heading .wall-heading-title .inline-heading-input {
+  min-width: 0;
+  margin: 0;
+  color: #23322f;
+  font-size: clamp(1.13rem, 1rem + .55vw, 1.48rem);
+  font-weight: 720;
+  line-height: 1.18;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+
+.wall-heading-title:has(.inline-heading-input) { min-height: 32px; }
+.wall-heading-title .inline-heading-input {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  min-width: 4ch;
+}
+.wall-heading-title .inline-heading-input > textarea { position: absolute; inset: 0; }
+.wall-heading-title .inline-heading-input > span { min-width: 4ch; }
+
+.wall-heading-title .heading-edit-trigger {
+  display: block;
+  font: inherit;
+  letter-spacing: inherit;
+  overflow-wrap: anywhere;
+}
+
+.wall-heading-title .color-trigger {
+  min-width: 28px;
+  width: 28px;
+  padding: 0;
+  opacity: 1;
+}
+
+.wall-heading-title .color-trigger > .icon { display: none; }
+.wall-heading-sharing { max-width: 100%; flex-wrap: nowrap; gap: 4px; }
+.wall-heading-sharing:has(.member-chip-strip:empty):not(:has(button)) { display: none; }
+.wall-heading .member-chip-strip { flex-wrap: wrap; gap: 4px; }
+.wall-heading .member-chip-strip:empty { display: none; }
+
+.wall-heading .member-chip,
+.wall-heading .pending-invite-chip {
+  min-height: 26px;
+  max-width: min(13rem, 100%);
+  gap: 4px;
+  padding: 2px 7px;
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.wall-archive-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  background: #344842;
+  color: #fff;
+  border-radius: 6px;
+  font-size: .79rem;
+  font-weight: 650;
+}
+.wall-archive-label .icon { width: 15px; height: 15px; }
+.wall-heading .member-chip-owner { background: #fff3cc; }
+.wall-heading .member-chip .icon,
+.wall-invite-button .icon { width: 14px; height: 14px; }
+
+.wall-invite-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 3px 7px;
+  border: 1px dashed #91a29c;
+  border-radius: 6px;
+  background: transparent;
+  color: #36544a;
+  font-size: .75rem;
+  font-weight: 620;
+}
+
+.wall-heading-actions {
+  max-width: 100%;
+  flex-direction: column;
+  align-items: end;
+}
+.wall-heading .sort-menu { display: block; width: auto; max-width: 100%; }
+.wall-heading .sort-menu-trigger {
+  display: flex;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 8px;
+  background: #ffffff80;
+  border: 1px solid var(--workspace-chip-border);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.wall-heading .sort-menu-label { color: #51645c; font-weight: 500; }
+.wall-heading .sort-menu-value { color: #2a3933; }
+.wall-heading .sort-menu-short { display: none; }
+
+.wall-heading .project-tag-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 2px;
+  margin: -2px;
+  scrollbar-width: thin;
+}
+
+.wall-heading .project-tag-strip > * { flex: none; max-width: 100%; }
+.wall-heading .project-tag,
+.wall-heading .project-tag-edit {
+  min-height: 26px;
+  height: 26px;
+  padding-block: 3px;
+  box-shadow: none;
+}
+.wall-heading .project-tag { gap: 4px; font-size: .75rem; font-weight: 600; }
+.wall-heading .project-tag span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wall-heading .project-tag[aria-pressed="true"] { outline: 1px solid currentColor; outline-offset: -2px; }
+.wall-heading .project-tag-add { border-style: dashed; background: transparent; }
+
+/* Keep the color palette outside the scroll strip while editing a category. */
+.wall-heading .project-tag-strip:has(.project-tag-editor) { flex-wrap: wrap; overflow: visible; }
+.wall-heading .project-tag-editor {
+  position: relative;
+  min-width: 0;
+  width: min(24rem, 100%);
+  grid-template-columns: minmax(4rem, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+}
+.wall-heading .project-tag-editor input { min-width: 0; width: 100%; }
+.wall-heading .project-tag-editor .color-popover { position: static; }
+.wall-heading .project-tag-editor .color-popover-panel { right: 0; left: auto; }
+
+.wall-heading :is(button, [role="button"]):focus-visible {
+  outline: 2px solid #18594d;
+  outline-offset: 0;
+}
+
+@media (max-width: 800px) {
+  .wall-heading .sort-menu-short { display: inline; color: #334940; }
+  .wall-heading .sort-menu-label,
+  .wall-heading .sort-menu-value { display: none; }
+}
+
+@media (max-width: 620px) {
+  .workspace-header.wall-heading { position: relative; gap: 4px 8px; padding: 7px 8px; }
+  .wall-heading-main { display: contents; }
+  .wall-heading-title { grid-area: 1 / 1; align-self: center; min-height: 36px; }
+  .wall-heading-title:has(.inline-heading-input) { min-height: 36px; }
+  .wall-heading-title .color-popover { position: static; }
+  .wall-heading-title .color-popover-panel { top: 100%; left: 6px; }
+  .wall-heading-actions { grid-area: 1 / 2; }
+  .wall-heading-sharing { grid-column: 1 / -1; }
+  .wall-archive-label { grid-column: 1 / -1; justify-self: start; }
+  .wall-heading .member-chip-strip { flex-wrap: nowrap; overflow-x: auto; }
+  .wall-heading .sort-menu-trigger,
+  .wall-heading-title .color-trigger,
+  .wall-invite-button { min-height: 36px; }
+  .wall-heading .project-tag,
+  .wall-heading .project-tag-edit { min-height: 32px; height: 32px; }
+  .wall-heading .workspace-sync-actions { width: auto; }
+  .wall-heading .workspace-sync-actions > * { max-width: 8rem; }
+}

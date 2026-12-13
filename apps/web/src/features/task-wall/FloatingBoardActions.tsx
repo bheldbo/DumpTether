@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ColorOptionPicker } from '../../components/ColorOptionPicker';
 import { Icon } from '../../components/Icon';
-import { formatWorkspaceName } from '../../appUtils';
+import { formatWorkspaceName, isTextEditingTarget } from '../../appUtils';
 import { type Translate } from '../../localization';
 import type {
   ProjectResponse,
@@ -55,6 +55,7 @@ export function FloatingBoardActions({
   workspaces,
 }: FloatingBoardActionsProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -73,28 +74,33 @@ export function FloatingBoardActions({
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (!(event.target instanceof Element)) {
-        return;
+      if (event.target instanceof Node && !actionsRef.current?.contains(event.target)) {
+        setIsOpen(false);
       }
-
-      if (actionsRef.current?.contains(event.target)) {
-        return;
-      }
-
-      if (event.target.closest('[data-task-selection-target="true"]')) {
-        return;
-      }
-
-      setIsOpen(false);
-      if (editModeIsEnabled) {
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+          isTextEditingTarget(event.target) ||
+          document.querySelector('[aria-modal="true"], .dialog-backdrop, .sort-menu-options, .color-popover-panel')) return;
+      if (isOpen) {
+        setIsOpen(false);
+        toggleRef.current?.focus();
+      } else if (editModeIsEnabled) {
         onToggleEditMode();
       }
     };
 
     window.addEventListener('pointerdown', handlePointerDown);
-
-    return () => window.removeEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [editModeIsEnabled, isOpen, onToggleEditMode]);
+
+  useEffect(() => {
+    setIsOpen(false);
+  }, [editModeIsEnabled]);
 
   const closeSelectionMode = () => {
     setIsOpen(false);
@@ -137,11 +143,15 @@ export function FloatingBoardActions({
             title={t('cancel')}
             type="button"
           >
-            <Icon name="back" />
+            <Icon name="close" />
+            <span aria-live="polite">{selectedTaskCount} {t('selectedTasks')}</span>
             <span className="sr-only">{t('cancel')}</span>
           </button>
         ) : null}
         <button
+          ref={toggleRef}
+          aria-expanded={isOpen}
+          aria-label={isOpen ? t('close') : editModeIsEnabled ? t('selectionActions') : archiveModeIsActive ? t('archiveActions') : t('newTask')}
           className="quick-create-fab"
           data-active={isOpen}
           onClick={() => setIsOpen((open) => !open)}
@@ -150,7 +160,7 @@ export function FloatingBoardActions({
             : archiveModeIsActive ? t('archiveActions') : t('newTask')}
           type="button"
         >
-          <Icon name={editModeIsEnabled ? 'menu' : 'plus'} />
+          <Icon name={editModeIsEnabled ? 'menu' : isOpen ? 'close' : 'plus'} />
           <span>{editModeIsEnabled
             ? `${selectedTaskCount} ${t('selectedTasks')}`
             : archiveModeIsActive ? t('archiveActions') : t('newTask')}</span>
@@ -158,7 +168,7 @@ export function FloatingBoardActions({
 
         {isOpen ? (
           <div className="quick-action-menu">
-            {canCreateTask ? (
+            {canCreateTask && !editModeIsEnabled ? (
               <button
                 onClick={() => {
                   setIsOpen(false);

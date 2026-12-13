@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import './WorkspaceHeader.css';
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
 import { InlineTextEditor } from '../../components/InlineTextEditor';
 import { ColorPickerPopover } from '../../components/ColorPickerPopover';
 import { Icon } from '../../components/Icon';
@@ -15,10 +16,7 @@ import {
   isOwnerRole,
 } from '../../appUtils';
 import { type Translate } from '../../localization';
-import {
-  getContextChipStyle,
-  getWorkspaceHeaderStyle,
-} from '../../taskUtils';
+import { getContextChipStyle } from '../../taskUtils';
 import type {
   CreateWorkspaceInvitationRequest,
   ProjectResponse,
@@ -34,6 +32,7 @@ import type {
 } from '../../types';
 
 interface WorkspaceHeaderProps {
+  archiveModeIsActive: boolean;
   canManageWorkspaceMetadata: boolean;
   canManageSharing: boolean;
   canSyncWorkspace: boolean;
@@ -65,6 +64,7 @@ interface WorkspaceHeaderProps {
 }
 
 export function WorkspaceHeader({
+  archiveModeIsActive,
   canManageWorkspaceMetadata,
   canManageSharing,
   canSyncWorkspace,
@@ -112,7 +112,7 @@ export function WorkspaceHeader({
     setWorkspaceName(workspace?.name ?? '');
     setWorkspaceColor(workspace?.color ?? '');
     setWorkspaceNameIsEditing(false);
-  }, [workspace]);
+  }, [workspace?.id, workspace?.name, workspace?.color]);
 
   useEffect(() => {
     if (!canManageWorkspaceMetadata) {
@@ -195,14 +195,16 @@ export function WorkspaceHeader({
     }
   };
 
+  const boardTitle = workspace ? formatWorkspaceName(workspace.name, t) : 'DumpTether';
+
   return (
     <>
-      <div
-        className="workspace-header"
-        style={getWorkspaceHeaderStyle(workspace?.color ?? null)}
+      <header
+        className="workspace-header wall-heading"
+        style={{ '--workspace-color': workspace?.color || '#93b7ad' } as CSSProperties}
       >
-        <div className="workspace-title-block">
-          <div className="workspace-title-row">
+        <div className="wall-heading-main">
+          <div className="workspace-title-row wall-heading-title">
             {workspaceNameIsEditing ? (
               <InlineTextEditor
                 singleLine
@@ -222,7 +224,7 @@ export function WorkspaceHeader({
                 value={workspaceName}
               />
             ) : (
-              <>
+              <h1 id="task-board-title">
                 {canManageWorkspaceMetadata ? (
                   <button
                     className="heading-edit-trigger"
@@ -230,82 +232,83 @@ export function WorkspaceHeader({
                     title={t('editBoard')}
                     type="button"
                   >
-                    <h1 id="task-board-title">
-                      {workspace ? formatWorkspaceName(workspace.name, t) : 'DumpTether'}
-                    </h1>
+                    {boardTitle}
                   </button>
-                ) : (
-                  <h1 id="task-board-title">
-                    {workspace ? formatWorkspaceName(workspace.name, t) : 'DumpTether'}
-                  </h1>
-                )}
-                {canManageWorkspaceMetadata && workspace ? (
-                  <ColorPickerPopover
-                    color={workspaceColor}
-                    colorOptions={colorOptions}
-                    label={t('boardColor')}
-                    onChange={async (color) => {
-                      setWorkspaceColor(color);
-                      await onUpdateWorkspace({
-                        name: workspace.name,
-                        color: color || null,
-                      });
-                    }}
-                    t={t}
-                  />
-                ) : null}
-              </>
+                ) : boardTitle}
+              </h1>
             )}
-          </div>
-          <div className="member-chip-strip" aria-label={t('members')}>
-            {members.slice(0, 3).map((member) => (
-              <WorkspaceMemberChip
-                isConfirming={pendingRemoveMemberId === member.userId}
-                key={member.userId}
-                member={member}
-                onCancelRemove={() => setPendingRemoveMemberId(null)}
-                onConfirmRemove={async () => {
-                  await onRemoveWorkspaceMember(member.userId);
-                  setPendingRemoveMemberId(null);
+            {canManageWorkspaceMetadata && workspace ? (
+              <ColorPickerPopover
+                color={workspaceColor}
+                colorOptions={colorOptions}
+                label={t('boardColor')}
+                onChange={async (color) => {
+                  setWorkspaceColor(color);
+                  await onUpdateWorkspace({
+                    name: workspace.name,
+                    color: color || null,
+                  });
                 }}
-                onOpenManage={() => {
-                  if (canManageSharing && !isOwnerRole(member.role)) {
-                    setFocusedMemberId(member.userId);
-                    setInviteIsOpen(true);
-                  }
-                }}
-                onRequestRemove={() => setPendingRemoveMemberId(member.userId)}
                 t={t}
               />
-            ))}
-            {members.length > 3 ? (
-              <span className="member-chip">+{members.length - 3}</span>
             ) : null}
-            {canManageSharing && pendingInvitations.length > 0
-              ? pendingInvitations.slice(0, 2).map((invitation) => (
-                  <PendingInvitationChip
-                    invitation={invitation}
-                    key={invitation.id}
-                    onRevoke={() => onRevokeWorkspaceInvitation(invitation.id)}
-                    t={t}
-                  />
-                ))
-              : null}
-            {canManageSharing && pendingInvitations.length > 2 ? (
-              <span className="member-chip member-chip-muted">
-                +{pendingInvitations.length - 2} {t('pendingInvites')}
-              </span>
-            ) : null}
+          </div>
+          {archiveModeIsActive && (
+            <span className="wall-archive-label"><Icon name="archive" />{t('archive')}</span>
+          )}
+          <div className="wall-heading-sharing">
+            <div className="member-chip-strip" aria-label={t('members')}>
+              {members.slice(0, 3).map((member) => (
+                <WorkspaceMemberChip
+                  isConfirming={pendingRemoveMemberId === member.userId}
+                  key={member.userId}
+                  member={member}
+                  onCancelRemove={() => setPendingRemoveMemberId(null)}
+                  onConfirmRemove={async () => {
+                    await onRemoveWorkspaceMember(member.userId);
+                    setPendingRemoveMemberId(null);
+                  }}
+                  onOpenManage={() => {
+                    if (canManageSharing && !isOwnerRole(member.role)) {
+                      setFocusedMemberId(member.userId);
+                      setInviteIsOpen(true);
+                    }
+                  }}
+                  onRequestRemove={() => setPendingRemoveMemberId(member.userId)}
+                  t={t}
+                />
+              ))}
+              {members.length > 3 ? (
+                <span className="member-chip">+{members.length - 3}</span>
+              ) : null}
+              {canManageSharing && pendingInvitations.length > 0
+                ? pendingInvitations.slice(0, 2).map((invitation) => (
+                    <PendingInvitationChip
+                      invitation={invitation}
+                      key={invitation.id}
+                      onRevoke={() => onRevokeWorkspaceInvitation(invitation.id)}
+                      t={t}
+                    />
+                  ))
+                : null}
+              {canManageSharing && pendingInvitations.length > 2 ? (
+                <span className="member-chip member-chip-muted">
+                  +{pendingInvitations.length - 2} {t('pendingInvites')}
+                </span>
+              ) : null}
+            </div>
             {canManageSharing ? (
               <button
-                className="tiny-icon-button"
+                className="wall-invite-button"
                 onClick={() => {
+                  setFocusedMemberId(null);
                   setInviteIsOpen((isOpen) => !isOpen);
                 }}
                 title={t('inviteMember')}
                 type="button"
               >
-                <Icon name="plus" />
+                <Icon name="userPlus" />
+                <span>{t('inviteMember')}</span>
               </button>
             ) : null}
           </div>
@@ -336,148 +339,8 @@ export function WorkspaceHeader({
               workspaceMembers={members}
             />
           ) : null}
-          <div className="project-tag-strip" aria-label={t('projectTags')}>
-            <button
-              className="project-tag"
-              data-selected={selectedProjectIds.length === 0}
-              onClick={() => onSelectProjectFilter('')}
-              type="button"
-            >
-              {t('allProjects')}
-            </button>
-            {projects.map((project) =>
-              editingProjectId === project.id ? (
-                <form
-                  className="project-tag-editor"
-                  key={project.id}
-                  onSubmit={(event) => void saveProject(event)}
-                >
-                  <input
-                    aria-label={t('editProject')}
-                    onChange={(event) => setProjectName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        cancelProjectEditing();
-                      }
-                    }}
-                    required
-                    type="text"
-                    value={projectName}
-                  />
-                  <ColorPickerPopover
-                    color={projectColor}
-                    colorOptions={colorOptions}
-                    label={`${project.name} ${t('color')}`}
-                    onChange={setProjectColor}
-                    t={t}
-                  />
-                  <button className="tiny-icon-button" title={t('saved')} type="submit">
-                    <Icon name="check" />
-                  </button>
-                  <button
-                    className="tiny-icon-button"
-                    onClick={cancelProjectEditing}
-                    title={t('cancel')}
-                    type="button"
-                  >
-                    <Icon name="close" />
-                  </button>
-                  <button
-                    className="tiny-icon-button danger-icon-button"
-                    onClick={() => setPendingDeleteProject(project)}
-                    title={t('deleteProjectTag')}
-                    type="button"
-                  >
-                    <Icon name="trash" />
-                  </button>
-                </form>
-              ) : (
-                <span className="project-tag-wrap" key={project.id}>
-                  <button
-                    className="project-tag"
-                    data-selected={selectedProjectIds.includes(project.id)}
-                    onClick={() => onSelectProjectFilter(project.id)}
-                    style={getContextChipStyle(project.color)}
-                    title={project.name}
-                    type="button"
-                  >
-                    {project.name}
-                  </button>
-                  {canManageWorkspaceMetadata ? (
-                    <button
-                      className="tiny-icon-button project-tag-edit"
-                      onClick={() => startProjectEditing(project)}
-                      title={t('editProject')}
-                      type="button"
-                    >
-                      <Icon name="edit" />
-                    </button>
-                  ) : null}
-                </span>
-              ),
-            )}
-            {canManageWorkspaceMetadata && newProjectIsOpen ? (
-              <form
-                className="project-tag-editor"
-                onSubmit={(event) => void createProjectFromInlineForm(event)}
-              >
-                <input
-                  aria-label={t('newProjectTag')}
-                  autoFocus
-                  onChange={(event) => setNewProjectName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      setNewProjectName('');
-                      setNewProjectColor('');
-                      setNewProjectIsOpen(false);
-                    }
-                  }}
-                  placeholder={t('newProjectTag')}
-                  type="text"
-                  value={newProjectName}
-                />
-                <ColorPickerPopover
-                  color={newProjectColor}
-                  colorOptions={colorOptions}
-                  label={t('color')}
-                  onChange={setNewProjectColor}
-                  t={t}
-                />
-                <button
-                  className="tiny-icon-button"
-                  disabled={!newProjectName.trim() || projectIsSubmitting}
-                  title={t('saved')}
-                  type="submit"
-                >
-                  <Icon name="check" />
-                </button>
-                <button
-                  className="tiny-icon-button"
-                  onClick={() => {
-                    setNewProjectName('');
-                    setNewProjectColor('');
-                    setNewProjectIsOpen(false);
-                  }}
-                  title={t('cancel')}
-                  type="button"
-                >
-                  <Icon name="close" />
-                </button>
-              </form>
-            ) : canManageWorkspaceMetadata ? (
-              <button
-                className="project-tag project-tag-add"
-                onClick={() => setNewProjectIsOpen(true)}
-                title={t('newProjectTag')}
-                type="button"
-              >
-                <Icon name="plus" />
-                <span>{t('newProjectTag')}</span>
-              </button>
-            ) : null}
-          </div>
         </div>
-        <div className="board-actions">
+        <div className="wall-heading-actions">
           <SortMenu onChange={onChangeSort} sort={sort} t={t} />
           {canSyncWorkspace ? (
             <div className="workspace-sync-actions">
@@ -494,7 +357,149 @@ export function WorkspaceHeader({
             </div>
           ) : null}
         </div>
-      </div>
+        <div className="project-tag-strip" aria-label={t('projectTags')}>
+          <button
+            className="project-tag"
+            aria-pressed={selectedProjectIds.length === 0}
+            data-selected={selectedProjectIds.length === 0}
+            onClick={() => onSelectProjectFilter('')}
+            type="button"
+          >
+            {t('allProjects')}
+          </button>
+          {projects.map((project) =>
+            editingProjectId === project.id ? (
+              <form
+                className="project-tag-editor"
+                key={project.id}
+                onSubmit={(event) => void saveProject(event)}
+              >
+                <input
+                  aria-label={t('editProject')}
+                  onChange={(event) => setProjectName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      cancelProjectEditing();
+                    }
+                  }}
+                  required
+                  type="text"
+                  value={projectName}
+                />
+                <ColorPickerPopover
+                  color={projectColor}
+                  colorOptions={colorOptions}
+                  label={`${project.name} ${t('color')}`}
+                  onChange={setProjectColor}
+                  t={t}
+                />
+                <button className="tiny-icon-button" title={t('saved')} type="submit">
+                  <Icon name="check" />
+                </button>
+                <button
+                  className="tiny-icon-button"
+                  onClick={cancelProjectEditing}
+                  title={t('cancel')}
+                  type="button"
+                >
+                  <Icon name="close" />
+                </button>
+                <button
+                  className="tiny-icon-button danger-icon-button"
+                  onClick={() => setPendingDeleteProject(project)}
+                  title={t('deleteProjectTag')}
+                  type="button"
+                >
+                  <Icon name="trash" />
+                </button>
+              </form>
+            ) : (
+              <span className="project-tag-wrap" key={project.id}>
+                <button
+                  className="project-tag"
+                  aria-pressed={selectedProjectIds.includes(project.id)}
+                  data-selected={selectedProjectIds.includes(project.id)}
+                  onClick={() => onSelectProjectFilter(project.id)}
+                  style={getContextChipStyle(project.color)}
+                  title={project.name}
+                  type="button"
+                >
+                  <span>{project.name}</span>
+                </button>
+                {canManageWorkspaceMetadata ? (
+                  <button
+                    className="tiny-icon-button project-tag-edit"
+                    onClick={() => startProjectEditing(project)}
+                    title={t('editProject')}
+                    type="button"
+                  >
+                    <Icon name="edit" />
+                  </button>
+                ) : null}
+              </span>
+            ),
+          )}
+          {canManageWorkspaceMetadata && newProjectIsOpen ? (
+            <form
+              className="project-tag-editor"
+              onSubmit={(event) => void createProjectFromInlineForm(event)}
+            >
+              <input
+                aria-label={t('newProjectTag')}
+                autoFocus
+                onChange={(event) => setNewProjectName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    setNewProjectName('');
+                    setNewProjectColor('');
+                    setNewProjectIsOpen(false);
+                  }
+                }}
+                placeholder={t('newProjectTag')}
+                type="text"
+                value={newProjectName}
+              />
+              <ColorPickerPopover
+                color={newProjectColor}
+                colorOptions={colorOptions}
+                label={t('color')}
+                onChange={setNewProjectColor}
+                t={t}
+              />
+              <button
+                className="tiny-icon-button"
+                disabled={!newProjectName.trim() || projectIsSubmitting}
+                title={t('saved')}
+                type="submit"
+              >
+                <Icon name="check" />
+              </button>
+              <button
+                className="tiny-icon-button"
+                onClick={() => {
+                  setNewProjectName('');
+                  setNewProjectColor('');
+                  setNewProjectIsOpen(false);
+                }}
+                title={t('cancel')}
+                type="button"
+              >
+                <Icon name="close" />
+              </button>
+            </form>
+          ) : canManageWorkspaceMetadata ? (
+            <button
+              className="project-tag project-tag-add"
+              onClick={() => setNewProjectIsOpen(true)}
+              title={t('newProjectTag')}
+              type="button"
+            >
+              <Icon name="plus" />
+              <span>{t('newProjectTag')}</span>
+            </button>
+          ) : null}
+        </div>
+      </header>
       {pendingDeleteProject ? (
         <DeleteProjectDialog
           onClose={() => setPendingDeleteProject(null)}

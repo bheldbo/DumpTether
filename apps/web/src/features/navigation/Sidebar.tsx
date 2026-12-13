@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { drawerQuery } from '../../appTypes';
 import { Icon } from '../../components/Icon';
 import { DeleteWorkspaceDialog } from '../../components/DeleteWorkspaceDialog';
 import type {
@@ -15,7 +16,6 @@ import type {
 import {
   formatDateTime,
   formatRelativeDate,
-  formatSavedViewName,
   formatWorkspaceName,
   getViewIcon,
   isOwnerRole,
@@ -173,6 +173,7 @@ export function Sidebar({
     };
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         closeWorkspaceCreate();
       }
     };
@@ -193,7 +194,7 @@ export function Sidebar({
   useEffect(() => {
     if (
       sidebarIsCollapsed ||
-      !window.matchMedia('(max-width: 620px)').matches
+      !window.matchMedia(drawerQuery).matches
     ) {
       return undefined;
     }
@@ -216,6 +217,8 @@ export function Sidebar({
 
     const handleDrawerKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (workspaceCreateFormRef.current) return;
+        if (event.defaultPrevented || document.querySelector('.dialog-backdrop')) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         onToggleSidebarRef.current();
@@ -254,6 +257,14 @@ export function Sidebar({
     };
   }, [sidebarIsCollapsed]);
 
+  useEffect(() => {
+    if (sidebarIsCollapsed) {
+      setEditingWorkspaceId(null);
+      setWorkspaceCreateIsOpen(false);
+      setPendingWorkspaceLeaveId(null);
+    }
+  }, [sidebarIsCollapsed]);
+
   const displayedConnectionState = localDesktopSessionIsActive ? 'local' : connectionStatus;
   const displayedConnectionLabel = localDesktopSessionIsActive
     ? t('localDesktopModeShort')
@@ -269,7 +280,7 @@ export function Sidebar({
   }${lastPingedAt ? ` - ${t('lastPinged')}: ${formatDateTime(lastPingedAt)}` : ''}`;
 
   const handleBrandClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (!window.matchMedia('(max-width: 1100px)').matches) {
+    if (!window.matchMedia(drawerQuery).matches) {
       return;
     }
 
@@ -286,7 +297,7 @@ export function Sidebar({
   const closeMobileSidebar = () => {
     if (
       !sidebarIsCollapsed &&
-      window.matchMedia('(max-width: 620px)').matches
+      window.matchMedia(drawerQuery).matches
     ) {
       onToggleSidebar();
     }
@@ -342,30 +353,28 @@ export function Sidebar({
   return (
     <>
       <aside
-        aria-modal={!sidebarIsCollapsed && window.matchMedia('(max-width: 620px)').matches
+        aria-modal={!sidebarIsCollapsed && window.matchMedia(drawerQuery).matches
           ? true
           : undefined}
         className="sidebar"
-        aria-label="DumpTether navigation"
+        aria-label={t('navigationLabel')}
         ref={sidebarRef}
-        role={!sidebarIsCollapsed && window.matchMedia('(max-width: 620px)').matches
+        role={!sidebarIsCollapsed && window.matchMedia(drawerQuery).matches
           ? 'dialog'
           : undefined}
-        style={getSidebarStyle(workspace?.color ?? null)}
       >
         <div className="brand" onClick={handleBrandClick}>
           <button
-            aria-label="DumpTether"
+            aria-label={sidebarIsCollapsed ? t('expandSidebar') : t('collapseSidebar')}
             className="brand-mark"
-            onClick={sidebarIsCollapsed ? onToggleSidebar : undefined}
-            title={sidebarIsCollapsed ? t('expandSidebar') : undefined}
+            onClick={onToggleSidebar}
+            title={sidebarIsCollapsed ? t('expandSidebar') : t('collapseSidebar')}
             type="button"
           >
             <img alt="" aria-hidden="true" src="/assets/dumptether-mark.png" />
           </button>
           <div className="brand-copy">
             <p className="brand-name">DumpTether</p>
-            <p className="brand-subtitle">Personal task evidence</p>
           </div>
           <span
             className="mobile-connection-dot"
@@ -373,6 +382,7 @@ export function Sidebar({
             title={connectionTitle}
           />
           <button
+            aria-label={sidebarIsCollapsed ? t('expandSidebar') : t('collapseSidebar')}
             aria-expanded={!sidebarIsCollapsed}
             className="icon-button sidebar-toggle"
             onClick={onToggleSidebar}
@@ -380,16 +390,34 @@ export function Sidebar({
             type="button"
           >
             <Icon name="panel" />
+            <Icon name={sidebarIsCollapsed ? 'menu' : 'close'} />
           </button>
         </div>
         {!sidebarIsCollapsed ? (
           <button
-            aria-label="Resize sidebar"
+            aria-label={t('resizeSidebar')}
             className="sidebar-resizer"
+            tabIndex={-1}
             onMouseDown={onResizeStart}
             type="button"
           />
         ) : null}
+
+        {workspaces.filter(isSystemAllTasksWorkspace).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="nav-item sidebar-overview"
+            title={t('overview')}
+            aria-label={t('overview')}
+            aria-current={workspace?.id === item.id ? 'page' : undefined}
+            disabled={!workspaceAccessIsEnabled}
+            onClick={() => { onSelectWorkspace(item.id); closeMobileSidebar(); }}
+          >
+            <Icon name="list" />
+            <span className="nav-label">{t('overview')}</span>
+          </button>
+        ))}
 
         <div className="sidebar-section-label">
           <span>{t('workspaces')}</span>
@@ -406,13 +434,49 @@ export function Sidebar({
         </div>
 
         <nav className="view-nav workspace-nav" aria-label={t('workspaces')}>
-          {workspaces.map((candidate) => {
+          {workspaceCreateIsOpen ? (
+            <form
+              className="sidebar-inline-form"
+              onSubmit={submitWorkspace}
+              ref={workspaceCreateFormRef}
+            >
+              <input
+                aria-label={t('newWorkspace')}
+                autoFocus
+                enterKeyHint="done"
+                onChange={(event) => setWorkspaceDraft(event.target.value)}
+                placeholder={t('newWorkspace')}
+                ref={workspaceInputRef}
+                type="text"
+                value={workspaceDraft}
+              />
+              <button
+                className="icon-button"
+                disabled={!workspaceDraft.trim() || workspaceIsSubmitting}
+                title={t('newWorkspace')}
+                type="submit"
+              >
+                <Icon name="check" />
+              </button>
+              <button
+                className="icon-button"
+                onClick={() => {
+                  setWorkspaceDraft('');
+                  setWorkspaceCreateIsOpen(false);
+                }}
+                title={t('cancel')}
+                type="button"
+              >
+                <Icon name="close" />
+              </button>
+            </form>
+          ) : null}
+          {workspaces.filter((item) => !isSystemAllTasksWorkspace(item)).map((candidate) => {
             const syncRoot = syncRoots.find((root) => root.localWorkspaceId === candidate.id);
             const isCloudImported = syncRoot?.origin === 'CloudImported' ||
               syncRoot?.origin === 2;
             const isSharedOnly = isTaskShareWorkspace(candidate) ||
               syncRoot?.remoteAccessKind === 'TaskShare';
-            const isSystemBoard = isSystemAllTasksWorkspace(candidate);
             const membership = workspaceMembershipsById.get(candidate.id);
             const effectiveRole = isCloudImported
               ? syncRoot?.remoteRole
@@ -424,14 +488,12 @@ export function Sidebar({
               !isCloudImported &&
               membership &&
               isOwnerRole(membership.role) &&
-              !isSharedOnly &&
-              !isSystemBoard,
+              !isSharedOnly,
             );
             const canEdit = Boolean(
               workspaceAccessIsEnabled &&
               isOwner &&
-              !isSharedOnly &&
-              !isSystemBoard,
+              !isSharedOnly,
             );
             const canLeave = workspaceAccessIsEnabled &&
               !isCloudImported &&
@@ -461,6 +523,7 @@ export function Sidebar({
                       onChange={(event) => setEditingWorkspaceName(event.target.value)}
                       onKeyDown={(event) => {
                         if (event.key === 'Escape') {
+                          event.stopPropagation();
                           cancelWorkspaceEdit();
                         }
                       }}
@@ -503,15 +566,15 @@ export function Sidebar({
                       onSelectWorkspace(candidate.id);
                       closeMobileSidebar();
                     }}
+                    aria-label={formatWorkspaceName(candidate.name, t)}
                     title={isSharedAccess
                       ? `${formatWorkspaceName(candidate.name, t)} - ${t('sharedWorkspace')}`
                       : formatWorkspaceName(candidate.name, t)}
                     type="button"
                   >
-                    <span
-                      className="workspace-color-dot"
-                      style={{ backgroundColor: candidate.color ?? '#184c48' }}
-                    />
+                    <span className="workspace-color-dot" style={getSidebarStyle(candidate.color ?? null)} aria-hidden="true">
+                      {sidebarIsCollapsed && Array.from(candidate.name.trim())[0]?.toLocaleUpperCase()}
+                    </span>
                     <span className="nav-label">{formatWorkspaceName(candidate.name, t)}</span>
                     {isCloudImported ? (
                       <span className="cloud-workspace-badge" title={t('cloudSync')}>
@@ -577,52 +640,15 @@ export function Sidebar({
               </div>
             );
           })}
-          {workspaceCreateIsOpen ? (
-            <form
-              className="sidebar-inline-form"
-              onSubmit={submitWorkspace}
-              ref={workspaceCreateFormRef}
-            >
-              <input
-                aria-label={t('newWorkspace')}
-                autoFocus
-                enterKeyHint="done"
-                onChange={(event) => setWorkspaceDraft(event.target.value)}
-                placeholder={t('newWorkspace')}
-                ref={workspaceInputRef}
-                type="text"
-                value={workspaceDraft}
-              />
-              <button
-                className="icon-button"
-                disabled={!workspaceDraft.trim() || workspaceIsSubmitting}
-                title={t('newWorkspace')}
-                type="submit"
-              >
-                <Icon name="check" />
-              </button>
-              <button
-                className="icon-button"
-                onClick={() => {
-                  setWorkspaceDraft('');
-                  setWorkspaceCreateIsOpen(false);
-                }}
-                title={t('cancel')}
-                type="button"
-              >
-                <Icon name="close" />
-              </button>
-            </form>
-          ) : null}
         </nav>
 
         <div className="sidebar-separator" />
 
         <div className="sidebar-section-label">
-          <span>{t('savedViews')}</span>
+          <span>{t('wallViews')}</span>
         </div>
 
-        <nav className="view-nav" aria-label={t('savedViews')}>
+        <nav className="view-nav" aria-label={t('wallViews')}>
           {visibleSavedViews.map((view) => (
             <button
               aria-current={mode === 'tasks' && currentViewId === view.id ? 'page' : undefined}
@@ -633,11 +659,12 @@ export function Sidebar({
                 onSelectView(view.id);
                 closeMobileSidebar();
               }}
-              title={formatSavedViewName(view.name, t)}
+              aria-label={`${view.filter.archive === 'Archived' ? t('archive') : t('activeWall')} (${counts[view.id] ?? 0})`}
+              title={view.filter.archive === 'Archived' ? t('archive') : t('activeWall')}
               type="button"
             >
               <Icon name={getViewIcon(view)} />
-              <span className="nav-label">{formatSavedViewName(view.name, t)}</span>
+              <span className="nav-label">{view.filter.archive === 'Archived' ? t('archive') : t('activeWall')}</span>
               <span className="nav-count">{counts[view.id] ?? 0}</span>
             </button>
           ))}
@@ -650,6 +677,8 @@ export function Sidebar({
             <button
               aria-current={mode === 'tour' ? 'page' : undefined}
               className="nav-item"
+              title={t('tour')}
+              aria-label={t('tour')}
               onClick={() => {
                 onOpenTour();
                 closeMobileSidebar();
@@ -663,6 +692,8 @@ export function Sidebar({
           <button
             className="nav-item"
             disabled={!workspaceAccessIsEnabled}
+            title={t('settings')}
+            aria-label={t('settings')}
             onClick={() => {
               onOpenSettings();
               closeMobileSidebar();
@@ -675,6 +706,8 @@ export function Sidebar({
           </button>
           <button
             className="nav-item"
+            title={t('account')}
+            aria-label={accountNotificationCount ? `${t('account')} (${accountNotificationCount})` : t('account')}
             onClick={() => {
               onOpenAccount();
               closeMobileSidebar();
@@ -684,7 +717,7 @@ export function Sidebar({
             <Icon name="user" />
             <span className="nav-label">{t('account')}</span>
             {accountNotificationCount > 0 ? (
-              <span className="nav-count">{accountNotificationCount}</span>
+              <span className="nav-count notification-badge">{accountNotificationCount}</span>
             ) : temporarySessionIsActive ? (
               <span className="nav-count">{t('guestModeShort')}</span>
             ) : localDesktopSessionIsActive ? (
@@ -694,6 +727,8 @@ export function Sidebar({
           <button
             className="refresh-button"
             disabled={!workspaceAccessIsEnabled}
+            aria-label={t('refresh')}
+            title={t('refresh')}
             onClick={onRefresh}
             type="button"
           >
@@ -701,7 +736,7 @@ export function Sidebar({
             <span className="nav-label">{t('refresh')}</span>
           </button>
           {temporarySessionIsActive ? (
-            <button className="nav-item guest-warning-link" onClick={onOpenAccount} type="button">
+            <button className="nav-item guest-warning-link" title={t('guestModeShort')} aria-label={t('guestModeShort')} onClick={() => { onOpenAccount(); closeMobileSidebar(); }} type="button">
               <Icon name="waiting" />
               <span className="nav-label">{t('guestModeShort')}</span>
             </button>
@@ -721,7 +756,6 @@ export function Sidebar({
             <a href="https://github.com/bheldbo/DumpTether" rel="noreferrer" target="_blank">
               GitHub
             </a>
-            <span>&copy; 2026</span>
           </div>
         </div>
       </aside>

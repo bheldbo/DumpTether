@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -31,6 +32,8 @@ export function SortMenu({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [optionsStyle, setOptionsStyle] = useState<CSSProperties>({});
+  const listId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
   const field = sort.field ?? 'lastTouchedAt';
@@ -80,6 +83,7 @@ export function SortMenu({
     }
 
     positionOptions();
+    optionsRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
     window.addEventListener('resize', positionOptions);
     window.addEventListener('scroll', positionOptions, true);
     return () => {
@@ -105,6 +109,7 @@ export function SortMenu({
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        triggerRef.current?.focus();
         setIsOpen(false);
       }
     };
@@ -121,6 +126,27 @@ export function SortMenu({
     <div
       aria-label={t('sortedBy')}
       className="sort-menu-options"
+      id={listId}
+      onKeyDown={(event) => {
+        if (event.key === 'Tab') {
+          triggerRef.current?.focus();
+          setIsOpen(false);
+          return;
+        }
+        const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const positions: Record<string, number> = {
+          ArrowDown: (index + 1) % buttons.length,
+          ArrowUp: (index + buttons.length - 1) % buttons.length,
+          Home: 0,
+          End: buttons.length - 1,
+        };
+        const next = positions[event.key];
+        if (next !== undefined) {
+          event.preventDefault();
+          buttons[next]?.focus();
+        }
+      }}
       ref={optionsRef}
       role="listbox"
       style={optionsStyle}
@@ -145,6 +171,7 @@ export function SortMenu({
                   field: sortField,
                   direction: sortDirection,
                 });
+                triggerRef.current?.focus();
                 setIsOpen(false);
               }}
               role="option"
@@ -162,12 +189,17 @@ export function SortMenu({
   return (
     <div className="sort-menu" ref={rootRef}>
       <button
+        aria-controls={isOpen ? listId : undefined}
         aria-expanded={isOpen}
+        aria-label={`${t('sortedBy')} ${selectedLabel}`}
+        ref={triggerRef}
+        title={`${t('sortedBy')} ${selectedLabel}`}
         aria-haspopup="listbox"
         className="sort-menu-trigger"
         onClick={() => setIsOpen((current) => !current)}
         type="button"
       >
+        <span className="sort-menu-short">{t('sortTasks')}</span>
         <span className="sort-menu-label">{t('sortedBy')}</span>
         <span className="sort-menu-value">{selectedLabel}</span>
         <Icon name="chevronDown" />

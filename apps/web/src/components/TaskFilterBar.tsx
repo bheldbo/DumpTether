@@ -41,6 +41,7 @@ export function TaskFilterBar({
   return (
     <div className="filter-bar" data-expanded={expanded} aria-label={t('filterWall')}>
       <label className="filter-search">
+        <Icon name="search" />
         <span className="sr-only">{t('filterWall')}</span>
         <input
           onChange={(event) => updateFilter({ text: event.target.value })}
@@ -55,6 +56,7 @@ export function TaskFilterBar({
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
+        <Icon name="filter" />
         {t('filters')}{count ? ` (${count})` : ''}
       </button>
 

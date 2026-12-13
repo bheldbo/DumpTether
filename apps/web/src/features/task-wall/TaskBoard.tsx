@@ -380,6 +380,24 @@ export function TaskBoard({
     setBatchShareIsOpen(false);
   }, []);
 
+  useEffect(() => {
+    closeEditMode();
+  }, [workspace?.id, currentView?.id, closeEditMode]);
+
+  useEffect(() => {
+    if (!batchShareIsOpen && !batchReopenIsOpen && !batchPermanentDeleteIsOpen) return;
+    const dismissDialog = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+          document.querySelector('.dialog-backdrop .dialog-header button:disabled')) return;
+      event.preventDefault();
+      setBatchShareIsOpen(false);
+      setBatchReopenIsOpen(false);
+      setBatchPermanentDeleteIsOpen(false);
+    };
+    window.addEventListener('keydown', dismissDialog);
+    return () => window.removeEventListener('keydown', dismissDialog);
+  }, [batchShareIsOpen, batchReopenIsOpen, batchPermanentDeleteIsOpen]);
+
   const clearLongPressTimer = useCallback(() => {
     if (longPressTimerRef.current) {
       window.clearTimeout(longPressTimerRef.current);
@@ -508,7 +526,8 @@ export function TaskBoard({
     }
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || isTextEditingTarget(event.target)) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isTextEditingTarget(event.target) ||
+          document.querySelector('[aria-modal="true"], .dialog-backdrop')) {
         return;
       }
 
@@ -526,7 +545,9 @@ export function TaskBoard({
         return;
       }
 
-      if (event.altKey && event.key.toLowerCase() === 'n') {
+      if (document.querySelector('[aria-modal="true"], .dialog-backdrop')) return;
+
+      if (event.altKey && event.key.toLowerCase() === 'n' && !editModeIsEnabled) {
         event.preventDefault();
         openCreateTask();
       }
@@ -558,6 +579,7 @@ export function TaskBoard({
     >
       {!focusModeIsEnabled ? (
         <WorkspaceHeader
+          archiveModeIsActive={archiveViewIsActive}
           sort={wallSort}
           onChangeSort={setWallSort}
           onCreateProject={onCreateProject}
@@ -675,7 +697,6 @@ export function TaskBoard({
               data-expanded={isExpanded}
               data-edit-selected={isSelectedForEdit}
               data-edit-mode={editModeIsEnabled}
-              data-task-selection-target="true"
               data-state={getTaskState(taskItem)}
               key={taskItem.id}
               style={{

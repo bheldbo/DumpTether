@@ -5,6 +5,9 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 ## Task Wall
 
 - The task wall is the default working surface.
+- Separate the global All tasks overview from boards and from the active/archive views of the current board. Keep board shortcuts and view controls usable when the desktop sidebar is collapsed. On tablets and phones open a drawer over the wall without pushing tasks down.
+- Keep the board title, member controls and sort action easy to reach. Use one scrolling category strip on narrow screens. Keep sort available on phones and reveal extra filters on request.
+- Selection persists when the action menu, a dialog or its backdrop is dismissed. Show the selected count with a clear exit control. Escape dismisses the top layer first. A board or view change clears selection.
 - The top header should identify the current board and active filters without feeling like a dashboard.
 - Board and task colors are lightweight user-defined grouping cues.
 - Task cards should look and behave like plain post-it notes.
