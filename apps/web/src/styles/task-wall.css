@@ -228,15 +228,6 @@
   box-shadow: var(--workspace-chip-glow, none);
 }
 
-.project-tag-strip {
-  grid-column: 1 / -1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
 .member-chip-strip,
 .share-chip-list {
   min-width: 0;
@@ -262,7 +253,7 @@
   overflow: hidden;
   padding: 5px 12px;
   border: 1px solid var(--workspace-chip-border, rgba(24, 33, 44, 0.1));
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--workspace-chip-bg, rgba(255, 255, 255, 0.56));
   box-shadow: var(--workspace-chip-glow, none);
   color: var(--workspace-text, #405064);
@@ -702,98 +693,8 @@ button.member-chip:hover {
   border-radius: 999px;
 }
 
-.project-tag {
-  max-width: 180px;
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  padding: 5px 10px;
-  border: 1px solid var(--context-chip-border, var(--workspace-chip-border, rgba(24, 33, 44, 0.1)));
-  border-radius: 999px;
-  background: var(--context-chip-lucent-bg, var(--context-chip-color, var(--workspace-chip-bg, rgba(255, 255, 255, 0.48))));
-  box-shadow: var(--context-chip-glow, var(--workspace-chip-glow, none));
-  color: var(--context-chip-text, var(--workspace-text, #405064));
-  cursor: pointer;
-  font-size: 0.74rem;
-  font-weight: 740;
-  line-height: 1.15;
-  text-align: center;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.project-tag:hover,
-.project-tag:focus-visible,
-.project-tag[data-selected="true"] {
-  border-color: rgba(24, 76, 72, 0.34);
-  box-shadow: 0 0 0 2px rgba(24, 76, 72, 0.1);
-}
-
-.project-tag[data-selected="true"] {
-  background: color-mix(in srgb, var(--context-chip-color, #ffffff) 72%, #184c48);
-}
-
-.project-tag-add {
-  gap: 5px;
-  background: var(--workspace-chip-bg, rgba(255, 255, 255, 0.62));
-  color: var(--workspace-text, #536273);
-}
-
-.project-tag-wrap {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-}
-
-.project-tag-wrap .project-tag {
-  border-radius: 999px;
-}
-
-.project-tag-wrap:has(.project-tag-edit) .project-tag {
-  border-radius: 999px 0 0 999px;
-}
-
-.project-tag-edit {
-  width: 26px;
-  height: 28px;
-  margin-left: -1px;
-  border-color: transparent;
-  border-radius: 0 999px 999px 0;
-  background: color-mix(in srgb, var(--context-chip-color, rgba(255, 255, 255, 0.48)) 54%, transparent);
-  color: var(--context-chip-text, #405064);
-  opacity: 0.78;
-}
-
-.project-tag-wrap:hover .project-tag-edit,
-.project-tag-edit:focus-visible {
-  border-color: rgba(24, 33, 44, 0.1);
-  background: var(--context-chip-color, rgba(255, 255, 255, 0.48));
-  opacity: 1;
-}
-
-.project-tag-editor {
-  min-width: min(420px, 100%);
-  display: inline-grid;
-  grid-template-columns: minmax(120px, 1fr) repeat(5, auto);
-  gap: 5px;
-  align-items: center;
-  padding: 3px;
-  border: 1px solid rgba(24, 33, 44, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-}
-
 .danger-icon-button {
   color: #8a2c22;
-}
-
-.project-tag-editor input {
-  min-height: 28px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  font-size: 0.78rem;
 }
 
 .workspace-sync-actions {

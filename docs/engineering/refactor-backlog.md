@@ -63,6 +63,14 @@ Use it when a cleanup is real but not worth derailing the current task.
 - Future cleanup: add task deletion tombstones or an explicit unlink/delete
   protocol, cover both PostgreSQL and SQLite, then enable bulk archive cleanup.
 
+### Archived content during desktop sync
+
+The hosted task API checks the parent archive date. The independent sync paths
+in `src/DumpTether.App/Sync/SyncService.cs` can still pull updates or new
+children into a locally archived task. Resolve how to handle these changes
+alongside the retention work in #69 before changing offline conflict handling.
+Test pull-only and bidirectional sync in `tests/DumpTether.Api.Tests/SyncApiTests.cs`.
+
 ### Desktop device identity and cloud session health
 
 - Status: deferred hardening

@@ -80,6 +80,12 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - Tour controls should behave like the product where practical: board switching, filtering, and opening a task should be interactive.
 - The page must clearly label example data and provide a direct route back to login or the user's task wall.
 
+## Sign-in and task controls
+
+- Keep login, signup and password recovery in the same frame with language controls. On narrow screens, use one scrolling page and omit the sample note. Keep the tour accessible without signing in.
+- Use compact rectangular category and member tags. Show the selected state independently of color. Edit a category's name and color together in place.
+- Show the archive date on a task and its subtasks. Keep navigation available and direct people to the parent for reopening. Hide editing controls while archived.
+
 ## Intentionally Deferred
 
 - Organization-managed saved views.

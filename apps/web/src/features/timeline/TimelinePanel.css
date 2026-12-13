@@ -156,8 +156,8 @@
   white-space: pre-wrap;
 }
 
-.note-body:hover,
-.note-body:focus-visible {
+button.note-body:hover,
+button.note-body:focus-visible {
   color: #184c48;
   text-decoration: underline;
 }

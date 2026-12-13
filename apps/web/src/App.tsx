@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { ToastStack } from './components/ToastStack';
-import { Icon } from './components/Icon';
+import { AuthLayout } from './features/auth/AuthLayout';
 import {
   defaultAuthOptions,
   drawerQuery,
@@ -786,6 +786,7 @@ function App() {
   ]);
 
   useEffect(() => {
+    document.documentElement.lang = language;
     window.localStorage.setItem(languageStorageKey, language);
   }, [language]);
 
@@ -2468,6 +2469,41 @@ function App() {
     }
   };
 
+  if (resetPasswordToken || (mode !== 'tour' &&
+    (isLoadingAuth || (authOptions.requiresAuthentication && !currentUser)))) {
+    return (
+      <AuthLayout
+        language={language}
+        onChangeLanguage={setLanguage}
+        onOpenTour={resetPasswordToken ? undefined : handleOpenTour}
+        t={t}
+      >
+        {isLoadingAuth && !resetPasswordToken ? (
+          <p role="status">{t('loadingAccount')}</p>
+        ) : (
+          <AuthPanel
+            authOptions={authOptions}
+            currentUser={null}
+            isLoading={isLoadingAuth}
+            onDevelopmentLogin={handleDevelopmentLogin}
+            onForgotPassword={handleForgotPassword}
+            onGuestLogin={handleGuestLogin}
+            onLogin={handleLogin}
+            onRegister={handleRegister}
+            onResetPassword={handleResetPassword}
+            onResetPasswordComplete={handleResetPasswordComplete}
+            resetPasswordToken={resetPasswordToken}
+            localDesktopSessionIsActive={false}
+            temporarySessionIsActive={false}
+            t={t}
+            variant="gate"
+          />
+        )}
+        <ToastStack onDismiss={dismissToast} toasts={toasts} />
+      </AuthLayout>
+    );
+  }
+
   const mobileSidebarIsOpen = !sidebarIsCollapsed &&
     window.matchMedia(drawerQuery).matches;
 
@@ -2515,55 +2551,8 @@ function App() {
         aria-label="Task workspace"
         className="workspace"
       >
-        {resetPasswordToken ? (
-          <AuthPanel
-            authOptions={authOptions}
-            currentUser={null}
-            isLoading={isLoadingAuth}
-            onDevelopmentLogin={handleDevelopmentLogin}
-            onForgotPassword={handleForgotPassword}
-            onGuestLogin={handleGuestLogin}
-            onLogin={handleLogin}
-            onRegister={handleRegister}
-            onResetPassword={handleResetPassword}
-            onResetPasswordComplete={handleResetPasswordComplete}
-            resetPasswordToken={resetPasswordToken}
-            localDesktopSessionIsActive={false}
-            temporarySessionIsActive={false}
-            t={t}
-            variant="gate"
-          />
-        ) : mode === 'tour' ? (
+        {mode === 'tour' ? (
           <ProductTourPage onClose={handleCloseTour} t={t} />
-        ) : isLoadingAuth ? (
-          <section className="auth-gate" aria-label={t('account')}>
-            <p className="detail-kicker">DumpTether</p>
-            <h2>{t('loadingAccount')}</h2>
-          </section>
-        ) : authOptions.requiresAuthentication && !currentUser ? (
-          <>
-            <AuthPanel
-              authOptions={authOptions}
-              currentUser={currentUser}
-              isLoading={isLoadingAuth}
-              onDevelopmentLogin={handleDevelopmentLogin}
-              onForgotPassword={handleForgotPassword}
-              onGuestLogin={handleGuestLogin}
-              onLogin={handleLogin}
-              onRegister={handleRegister}
-              onResetPassword={handleResetPassword}
-              onResetPasswordComplete={handleResetPasswordComplete}
-              resetPasswordToken={resetPasswordToken}
-              localDesktopSessionIsActive={localDesktopSessionIsActive}
-              temporarySessionIsActive={temporarySessionIsActive}
-              t={t}
-              variant="gate"
-            />
-            <a className="signed-out-tour-launch" href="/?view=tour">
-              <Icon name="help" />
-              <span>{t('tourOpen')}</span>
-            </a>
-          </>
         ) : (
           <TaskBoard
             cloudSyncAccount={cloudSyncAccount}

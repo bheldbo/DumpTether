@@ -63,7 +63,8 @@ public sealed record TaskItemDetailResponse(
     IReadOnlyList<TaskSubtaskPreviewResponse>? SubtaskPreviews = null,
     int CheckedCount = 0,
     int CheckboxCount = 0,
-    string? Description = null);
+    string? Description = null,
+    DateTimeOffset? ParentArchivedAt = null);
 
 public sealed record TaskItemViewCountResponse(
     Guid ViewId,

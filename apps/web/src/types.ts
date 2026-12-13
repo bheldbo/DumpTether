@@ -37,6 +37,7 @@ export interface TaskItemSummaryResponse extends ChecklistCounts {
 }
 
 export interface TaskItemDetailResponse extends TaskItemSummaryResponse {
+  parentArchivedAt?: string | null;
   template: TaskTemplateDetailResponse | null;
   fieldValues: FieldValueResponse[];
   timelineEntries: TaskTimelineEntryResponse[];

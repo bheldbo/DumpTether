@@ -4,7 +4,6 @@
   }
 
 
-  .project-tag-strip,
   .workspace-context-row {
     flex-wrap: wrap;
     overflow: visible;
@@ -63,14 +62,6 @@
     gap: 6px;
   }
 
-  .project-tag-strip {
-    flex-wrap: wrap;
-    overflow: visible;
-    align-items: center;
-    row-gap: 7px;
-    padding-bottom: 2px;
-  }
-
   .member-chip-strip {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -88,20 +79,11 @@
     flex: 0 0 auto;
   }
 
-  .project-tag,
   .context-chip {
     min-height: 32px;
     max-height: none;
     padding: 6px 10px;
     line-height: 1.15;
-  }
-
-  .project-tag {
-    max-width: min(210px, 72vw);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: center;
   }
 
   .field-row {
@@ -195,14 +177,6 @@
 
   .task-board[data-focus-mode="false"] {
     padding-bottom: 132px;
-  }
-
-  .auth-gate {
-    width: 100%;
-    max-height: calc(100dvh - 260px);
-    overflow: auto;
-    margin: 12px auto 18px;
-    padding: 14px;
   }
 
   .task-board[data-focus-mode="true"],

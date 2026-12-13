@@ -80,6 +80,7 @@ export function CategoryMultiSelect({
             return (
               <button
                 className="category-option"
+                aria-pressed={isSelected}
                 data-selected={isSelected}
                 disabled={disabled}
                 key={project.id}

@@ -536,7 +536,59 @@ public sealed class TaskItemsApiTests
     }
 
     [Fact]
-    public async Task PostTaskPermanentDelete_ExpandsArchivedChildrenButRejectsActiveChildren()
+    public async Task ArchivedTask_LocksParentAndSubtaskUntilParentIsReopened()
+    {
+        using var factory = new DumpTetherApiFactory();
+        using var client = factory.CreateClient();
+        var parent = await CreateTaskItemAsync(client, "Pack gear");
+        var parentUrl = $"/api/tasks/{parent.Id}";
+        var childResponse = await client.PostAsJsonAsync(parentUrl + "/subtasks",
+            new CreateTaskItemRequest("Camera bag"));
+        childResponse.EnsureSuccessStatusCode();
+        var child = (await childResponse.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!;
+        var childUrl = $"/api/tasks/{child.Id}";
+        var checkboxId = Guid.NewGuid();
+        var checkUrl = childUrl + $"/timeline/{checkboxId}";
+        await PostTimelineEntryAsync(client, child.Id,
+            new AddTaskTimelineEntryRequest("Lenses", ClientGeneratedId: checkboxId, IsChecked: false));
+        var archived = await PostArchiveAsync(client, parent.Id);
+
+        foreach (var url in new[] { parentUrl, childUrl })
+        {
+            var edit = await client.PatchAsJsonAsync(url, new { title = "Changed" });
+            var note = await client.PostAsJsonAsync(url + "/timeline", new { note = "Changed" });
+            Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, note.StatusCode);
+        }
+
+        var add = await client.PostAsJsonAsync(parentUrl + "/subtasks", new CreateTaskItemRequest("Another bag"));
+        var check = await client.PatchAsJsonAsync(checkUrl, new { isChecked = true });
+        var reopen = await client.PostAsJsonAsync(childUrl + "/reopen", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, add.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, check.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync(checkUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, reopen.StatusCode);
+
+        var locked = (await client.GetFromJsonAsync<TaskItemDetailResponse>(childUrl))!;
+        Assert.Null(locked.ArchivedAt);
+        Assert.Equal(archived.ArchivedAt, locked.ParentArchivedAt);
+        Assert.Equal(child.Title, locked.Title);
+        Assert.False(Assert.Single(locked.TimelineEntries, e => e.Id == checkboxId).IsChecked);
+        var active = await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>(
+            "/api/tasks?includeChildTasks=true");
+        var history = await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>(
+            "/api/tasks?scope=Archive&includeChildTasks=true");
+        Assert.DoesNotContain(active!, task => task.Id == child.Id);
+        Assert.Contains(history!, task => task.Id == child.Id);
+
+        await PostReopenAsync(client, parent.Id, new { });
+        var unlocked = (await client.GetFromJsonAsync<TaskItemDetailResponse>(childUrl))!;
+        Assert.Null(unlocked.ParentArchivedAt);
+        (await client.PatchAsJsonAsync(checkUrl, new { isChecked = true })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task PostTaskPermanentDelete_RequiresRestoringParentToRemoveActiveChildren()
     {
         using var factory = new DumpTetherApiFactory();
         using var client = factory.CreateClient();
@@ -553,9 +605,13 @@ public sealed class TaskItemsApiTests
             new { taskItemIds = new[] { parent.Id } });
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
 
+        var locked = await client.DeleteAsync($"/api/tasks/{parent.Id}/subtasks/{child.Id}");
+        Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
+        await PostReopenAsync(client, parent.Id, new { });
         var childDeleted = await client.DeleteAsync(
             $"/api/tasks/{parent.Id}/subtasks/{child.Id}");
         childDeleted.EnsureSuccessStatusCode();
+        await PostArchiveAsync(client, parent.Id);
         var deleted = await client.PostAsJsonAsync(
             "/api/tasks/permanent-delete",
             new { taskItemIds = new[] { parent.Id } });

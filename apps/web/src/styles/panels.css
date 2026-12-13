@@ -6,28 +6,8 @@
   border-top: 1px solid #e2e8ef;
 }
 
-.auth-gate {
-  align-self: start;
-  display: grid;
-  width: min(560px, calc(100vw - 32px));
-  gap: 14px;
-  margin: 48px auto 0;
-  padding: 20px;
-  border: 1px solid #d3dce4;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 18px 45px rgba(35, 48, 68, 0.1);
-}
-
 .auth-panel {
   gap: 12px;
-}
-
-.auth-product-logo {
-  justify-self: center;
-  width: min(210px, 55vw);
-  max-height: 190px;
-  object-fit: contain;
 }
 
 .auth-heading {
@@ -130,38 +110,6 @@
   margin-top: 8px;
 }
 
-.signed-out-tour-launch {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 35;
-  min-height: 46px;
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  padding: 10px 17px;
-  border: 1px solid #bfd1d3;
-  border-radius: 999px;
-  background: rgba(238, 247, 246, 0.96);
-  color: #174f4b;
-  font-weight: 730;
-  text-decoration: none;
-  box-shadow: 0 14px 34px rgba(34, 49, 60, 0.16);
-  backdrop-filter: blur(10px);
-}
-
-.signed-out-tour-launch:hover {
-  border-color: #85aaa6;
-  background: #e2f1ef;
-  transform: translateY(-1px);
-}
-
-.signed-out-tour-launch .icon {
-  width: 17px;
-  height: 17px;
-}
-
 .auth-submit-button .icon,
 .auth-secondary-button .icon,
 .logout-button .icon {
@@ -243,6 +191,7 @@
 }
 
 .legal-acceptance-row input {
+  min-height: 18px;
   width: 18px;
   height: 18px;
   margin: 1px 0 0;
@@ -256,6 +205,8 @@
 }
 
 .legal-acceptance-row label {
+  display: inline;
+  font: inherit;
   cursor: pointer;
 }
 
@@ -332,42 +283,28 @@
 }
 
 .auth-mode-toggle {
-  display: inline-flex;
-  width: fit-content;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 3px;
-  border: 1px solid #d3dce4;
-  border-radius: 999px;
-  background: #f7fafc;
+  border-radius: 8px;
+  background: #edf2f2;
 }
 
 .auth-mode-toggle button {
-  min-width: 118px;
-  min-height: 42px;
-  padding: 7px 18px;
-  border-color: transparent;
-  border-radius: 999px;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
+  color: #475b65;
+  font-size: .88rem;
+  font-weight: 650;
 }
 
 .auth-mode-toggle button[aria-pressed="true"] {
-  border-color: #9fbec0;
-  background: #e1f0ef;
-}
-
-@media (max-width: 560px) {
-  .signed-out-tour-launch {
-    right: 14px;
-    bottom: 14px;
-  }
-
-  .auth-mode-toggle {
-    width: 100%;
-  }
-
-  .auth-mode-toggle button {
-    flex: 1;
-  }
+  border-color: #c9d8d6;
+  background: white;
+  color: #144f48;
+  box-shadow: 0 1px 3px #153d3710;
 }
 
 .auth-workspace-list {

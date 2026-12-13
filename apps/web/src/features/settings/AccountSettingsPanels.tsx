@@ -5,6 +5,7 @@ import { readCloudSyncApiBaseUrl } from '../../appSettings';
 import { Icon, type IconName } from '../../components/Icon';
 import { ModalFrame } from '../../components/ModalFrame';
 import { DeleteWorkspaceDialog } from '../../components/DeleteWorkspaceDialog';
+import { PasswordField } from '../auth/PasswordField';
 import { AccountRecoveryPanel } from '../auth/AccountRecoveryPanel';
 import {
   LegalNoticeDialog,
@@ -190,13 +191,21 @@ export function AuthPanel({
     beginOAuthLogin(provider, oAuthLegalAcceptance);
   };
 
+  const switchMode = (next: typeof mode) => {
+    if (mode === next) return;
+    setPassword('');
+    setFormError(null);
+    setStatusMessage(null);
+    setMode(next);
+  };
+
   const wrapperClassName = variant === 'gate'
     ? 'auth-gate'
     : 'settings-section auth-panel';
   const canSubmit = email.trim().length > 0 &&
     password.length >= 8 &&
     (mode !== 'register' || registrationIsAvailable) &&
-    (!registrationNeedsInvite || inviteCode.trim().length > 0) &&
+    (mode !== 'register' || !registrationNeedsInvite || inviteCode.trim().length > 0) &&
     (mode !== 'register' || !authOptions.legal.acceptanceRequired || legalAccepted);
   const canStartOAuth = mode !== 'register' || (
     registrationIsAvailable &&
@@ -206,13 +215,6 @@ export function AuthPanel({
   if (resetPasswordToken) {
     return (
       <section className={wrapperClassName} aria-label={t('accountRecovery')}>
-        {variant === 'gate' ? (
-          <img
-            alt="DumpTether"
-            className="auth-product-logo"
-            src="/assets/dumptether-logo.png"
-          />
-        ) : null}
         <AccountRecoveryPanel
           mode="reset"
           onBackToLogin={onResetPasswordComplete}
@@ -310,13 +312,6 @@ export function AuthPanel({
   if (pendingConfirmationEmail) {
     return (
       <section className={wrapperClassName} aria-label={t('account')}>
-        {variant === 'gate' ? (
-          <img
-            alt="DumpTether"
-            className="auth-product-logo"
-            src="/assets/dumptether-logo.png"
-          />
-        ) : null}
         <div className="auth-confirmation-waiting" role="status">
           <span className="auth-confirmation-icon" aria-hidden="true">
             <Icon name="mail" />
@@ -347,14 +342,8 @@ export function AuthPanel({
   if (mode === 'forgot') {
     return (
       <section className={wrapperClassName} aria-label={t('accountRecovery')}>
-        {variant === 'gate' ? (
-          <img
-            alt="DumpTether"
-            className="auth-product-logo"
-            src="/assets/dumptether-logo.png"
-          />
-        ) : null}
         <AccountRecoveryPanel
+          initialEmail={email}
           mode="forgot"
           onBackToLogin={() => setMode('login')}
           onForgotPassword={onForgotPassword}
@@ -367,31 +356,26 @@ export function AuthPanel({
 
   return (
     <section className={wrapperClassName} aria-label={t('account')}>
-      {variant === 'gate' ? (
-        <img
-          alt="DumpTether"
-          className="auth-product-logo"
-          src="/assets/dumptether-logo.png"
-        />
-      ) : null}
       <div className="auth-heading">
-        <p className="detail-kicker">{t('account')}</p>
-        <h2>{variant === 'gate' ? t('authRequiredTitle') : t('notSignedIn')}</h2>
-        <p>{variant === 'gate' ? t('authRequiredBody') : t('authSettingsHelp')}</p>
+        <h2>{variant === 'gate'
+          ? t(mode === 'register' ? 'authCreateTitle' : 'authRequiredTitle')
+          : t('notSignedIn')}</h2>
+        {variant === 'settings' && <p>{t('authSettingsHelp')}</p>}
       </div>
 
       <div className="auth-mode-toggle" role="group" aria-label={t('account')}>
         <button
           aria-pressed={mode === 'login'}
-          onClick={() => setMode('login')}
+          disabled={isSubmitting}
+          onClick={() => switchMode('login')}
           type="button"
         >
           {t('login')}
         </button>
         <button
           aria-pressed={mode === 'register'}
-          disabled={!registrationIsAvailable}
-          onClick={() => setMode('register')}
+          disabled={!registrationIsAvailable || isSubmitting}
+          onClick={() => switchMode('register')}
           type="button"
         >
           {t('register')}
@@ -399,16 +383,16 @@ export function AuthPanel({
       </div>
       {signupMode === 'Closed' ? (
         <p className="form-help">{t('signupClosed')}</p>
-      ) : signupMode === 'InviteOnly' ? (
+      ) : mode === 'register' && signupMode === 'InviteOnly' ? (
         <p className="form-help">{t('signupInviteOnlyHelp')}</p>
-      ) : signupMode === 'Whitelist' ? (
+      ) : mode === 'register' && signupMode === 'Whitelist' ? (
         <p className="form-help">{t('signupWhitelistHelp')}</p>
       ) : null}
 
       <form className="auth-form" onSubmit={(event) => void submitAuthForm(event)}>
         {mode === 'register' ? (
           <label>
-            {t('displayName')}
+            {t('optionalDisplayName')}
             <input
               autoComplete="name"
               onChange={(event) => setDisplayName(event.target.value)}
@@ -429,29 +413,21 @@ export function AuthPanel({
           />
         </label>
 
-        <label>
-          {t('password')}
-          <input
-            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-            minLength={8}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            type="password"
-            value={password}
-          />
-          {mode === 'register' ? (
-            <small className="form-help">{t('passwordRequirement')}</small>
-          ) : null}
-        </label>
+        <PasswordField
+          current={mode === 'login'}
+          help={mode === 'register' ? t('passwordRequirement') : undefined}
+          key={mode}
+          label={t('password')}
+          onChange={setPassword}
+          t={t}
+          value={password}
+        />
 
         {mode === 'login' && authOptions.passwordRecoveryEnabled ? (
           <button
             className="auth-forgot-password-link"
-            onClick={() => {
-              setFormError(null);
-              setStatusMessage(null);
-              setMode('forgot');
-            }}
+            disabled={isSubmitting}
+            onClick={() => switchMode('forgot')}
             type="button"
           >
             {t('forgotPassword')}
@@ -494,6 +470,7 @@ export function AuthPanel({
           </div>
         ) : null}
 
+        {formError && <p className="form-error" role="alert">{formError}</p>}
         <button
           className="auth-submit-button"
           disabled={!canSubmit || isSubmitting || isLoading}
@@ -567,7 +544,6 @@ export function AuthPanel({
       ) : null}
 
       {statusMessage ? <p className="form-success">{statusMessage}</p> : null}
-      {formError ? <p className="form-error">{formError}</p> : null}
       {openLegalDocument ? (
         <LegalNoticeDialog
           kind={openLegalDocument}

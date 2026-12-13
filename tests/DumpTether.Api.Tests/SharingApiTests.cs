@@ -1461,6 +1461,34 @@ public sealed class SharingApiTests
     }
 
     [Fact]
+    public async Task ArchivedTask_BlocksGrantingAccessButStillAllowsRevocation()
+    {
+        using var factory = new DumpTetherApiFactory();
+        using var owner = factory.CreateClient();
+        using var recipient = factory.CreateClient();
+        await RegisterAndLoginAsync(owner, "archive-owner@example.com", "correct horse battery");
+        var user = await RegisterAndLoginAsync(recipient, "archive-recipient@example.com", "correct horse battery");
+        var task = await CreateTaskAsync(owner, "Restricted sharing");
+        var url = $"/api/tasks/{task.Id}";
+        var request = new { email = user.User.Email, role = "Viewer" };
+        var response = await owner.PostAsJsonAsync(url + "/share-links", request);
+        response.EnsureSuccessStatusCode();
+        var link = (await response.Content.ReadFromJsonAsync<TaskShareLinkResponse>())!;
+        var shareUrl = url + $"/shares/{Assert.Single(link.Shares).Id}";
+        (await owner.PostAsync(url + "/archive", content: null)).EnsureSuccessStatusCode();
+
+        var accept = await recipient.PostAsJsonAsync("/api/share-links/accept", new { token = link.Token });
+        var grant = await owner.PostAsJsonAsync(url + "/shares", request);
+        var invite = await owner.PostAsJsonAsync(url + "/share-links", request);
+        var change = await owner.PatchAsJsonAsync(shareUrl, new { role = "Editor" });
+        Assert.Equal(HttpStatusCode.BadRequest, accept.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, grant.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, invite.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, change.StatusCode);
+        (await owner.DeleteAsync(shareUrl)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task TaskShareRole_OwnerCanChangeEditorToViewer()
     {
         using var factory = new DumpTetherApiFactory();
