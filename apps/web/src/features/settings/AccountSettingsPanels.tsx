@@ -12,12 +12,15 @@ import {
   type LegalDocumentKind,
 } from '../auth/LegalNoticeDialog';
 import { AccountDeletionSection } from './AccountDeletionSection';
+import { PreferencesDialog, type PanelSection } from './PanelNavigation';
 import { HelpSection } from './HelpSection';
 import { NotificationPreferencesSection } from './NotificationPreferencesSection';
 import {
   formatDateTime,
   formatOAuthProvider,
   formatWorkspaceRole,
+  formatWorkspaceName,
+  isSystemAllTasksWorkspace,
   getErrorMessage,
 } from '../../appUtils';
 import type { Language, Translate } from '../../localization';
@@ -226,6 +229,7 @@ export function AuthPanel({
   }
 
   if (currentUser) {
+    const memberships = currentUser.workspaces.filter((item) => !isSystemAllTasksWorkspace(item));
     const displayName = localDesktopSessionIsActive
       ? t('localDesktopModeShort')
       : currentUser.user.displayName || currentUser.user.email;
@@ -233,12 +237,12 @@ export function AuthPanel({
     return (
       <section className={wrapperClassName} aria-label={t('account')}>
         <div className="auth-heading">
-          <p className="detail-kicker">{t('account')}</p>
+          <span className="profile-avatar" aria-hidden="true">{Array.from(displayName)[0]?.toLocaleUpperCase()}</span>
           <h2 className={localDesktopSessionIsActive ? 'local-mode-chip' : undefined}>
             {displayName}
           </h2>
           {!localDesktopSessionIsActive ? (
-            <p>{t('signedInAs')}: {currentUser.user.email}</p>
+            <p>{currentUser.user.email}</p>
           ) : null}
         </div>
         {temporarySessionIsActive ? (
@@ -246,14 +250,15 @@ export function AuthPanel({
         ) : localDesktopSessionIsActive ? (
           <p className="guest-warning">{t('localDesktopModePersistent')}</p>
         ) : null}
+        {memberships.length > 0 && <h3>{t('workspaces')}</h3>}
         <div className="auth-workspace-list">
-          {currentUser.workspaces.map((workspaceItem) => (
+          {memberships.map((workspaceItem) => (
             <span className="auth-workspace-chip" key={workspaceItem.id}>
               <span
                 className="workspace-color-dot"
                 style={{ backgroundColor: workspaceItem.color ?? '#184c48' }}
               />
-              {workspaceItem.name}
+              <span>{formatWorkspaceName(workspaceItem.name, t)}</span>
               <strong>{formatWorkspaceRole(workspaceItem.role, t)}</strong>
             </span>
           ))}
@@ -653,25 +658,28 @@ export function AccountPanel({
       session.sessionType !== 2,
   );
 
-  return (
-    <ModalFrame onClose={onClose}>
-      <section
-        aria-labelledby="account-title"
-        aria-modal="true"
-        className="account-panel"
-        role="dialog"
-      >
-        <div className="dialog-header">
-          <div>
-            <p className="detail-kicker">DumpTether</p>
-            <h2 id="account-title">{t('account')}</h2>
-          </div>
-          <button className="icon-button" onClick={onClose} type="button">
-            <Icon name="close" />
-            <span className="sr-only">{t('close')}</span>
-          </button>
-        </div>
+  const [active, setActive] = useState('profile');
+  const sections: PanelSection[] = [{ key: 'profile', label: t('profile'), icon: 'user' }];
+  const canDelete = authOptions.accountDeletionEnabled && !localDesktopSessionIsActive && !temporarySessionIsActive;
+  if (currentUser) {
+    sections.push({
+      key: 'notifications', label: t('notifications'), icon: 'mail',
+      count: incomingWorkspaceInvitations.length + incomingTaskShares.length,
+    });
+    if (visibleSessions.length) sections.push({ key: 'sessions', label: t('sessions'), icon: 'shield' });
+    sections.push({ key: 'help', label: t('help'), icon: 'help' });
+    if (canDelete) sections.push({ key: 'deletion', label: t('accountDeletion'), icon: 'trash' });
+  }
+  const section = sections.some((item) => item.key === active) ? active : 'profile';
 
+  return (
+    <PreferencesDialog kind="account" sections={sections} active={section} onSelect={setActive} onClose={onClose} t={t}>
+      {accountDeletion && canDelete && currentUser && section !== 'deletion' && (
+        <button className="pending-deletion" onClick={() => setActive('deletion')} type="button">
+          <Icon name="clock" />{t('accountDeletionScheduled')} · {formatDateTime(accountDeletion.scheduledFor)}
+        </button>
+      )}
+      <div hidden={section !== 'profile'}>
         <AuthPanel
           authOptions={authOptions}
           currentUser={currentUser}
@@ -699,43 +707,43 @@ export function AccountPanel({
             t={t}
           />
         ) : null}
-
-        {currentUser && visibleSessions.length > 0 ? (
-          <section className="settings-section">
-            <h3>{t('sessions')}</h3>
-            <div className="account-notification-list">
-              {visibleSessions.map((session) => (
-                    <article className="account-notification-card" key={session.id}>
-                      <Icon name={sessionIcon(session.sessionType)} />
-                      <div>
-                        <strong>
-                          {formatSessionType(session.sessionType, t)}
-                          {session.isCurrent ? ` (${t('currentSession')})` : ''}
-                        </strong>
-                        <p>{session.deviceName || t('unknownDevice')}</p>
-                        <div className="session-metadata">
-                          <small title={formatDateTime(session.createdAt)}>
-                            {t('created')}: {formatDateTime(session.createdAt)}
-                          </small>
-                          <small>{t('expires')}: {formatDateTime(session.expiresAt)}</small>
-                        </div>
-                      </div>
-                      {!session.isCurrent ? (
-                        <button
-                          className="secondary-action logout-button"
-                          onClick={() => void onRevokeAuthSession(session.id)}
-                          type="button"
-                        >
-                          <Icon name="logout" />
-                          {t('revokeSession')}
-                        </button>
-                      ) : null}
-                    </article>
-                  ))}
-            </div>
-          </section>
-        ) : null}
-
+      </div>
+      {section === 'sessions' && (
+        <section className="settings-section">
+          <h3>{t('sessions')}</h3>
+          <div className="account-notification-list">
+            {visibleSessions.map((session) => (
+              <article className="account-notification-card" key={session.id}>
+                <Icon name={sessionIcon(session.sessionType)} />
+                <div>
+                  <strong>
+                    {formatSessionType(session.sessionType, t)}
+                    {session.isCurrent ? ` (${t('currentSession')})` : ''}
+                  </strong>
+                  <p>{session.deviceName || t('unknownDevice')}</p>
+                  <div className="session-metadata">
+                    <small title={formatDateTime(session.createdAt)}>
+                      {t('created')}: {formatDateTime(session.createdAt)}
+                    </small>
+                    <small>{t('expires')}: {formatDateTime(session.expiresAt)}</small>
+                  </div>
+                </div>
+                {!session.isCurrent ? (
+                  <button
+                    className="secondary-action logout-button"
+                    onClick={() => void onRevokeAuthSession(session.id)}
+                    type="button"
+                  >
+                    <Icon name="logout" />
+                    {t('revokeSession')}
+                  </button>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+      <div hidden={section !== 'notifications'}>
         {currentUser ? (
           <section className="settings-section">
             <h3>{t('notifications')}</h3>
@@ -814,24 +822,22 @@ export function AccountPanel({
             t={t}
           />
         ) : null}
-
-        {currentUser ? <HelpSection onStartTour={onOpenTour} t={t} /> : null}
-
-        {currentUser && authOptions.accountDeletionEnabled && !localDesktopSessionIsActive && !temporarySessionIsActive ? (
-          <AccountDeletionSection
-            accountEmail={currentUser.user.email}
-            hasPasswordCredential={currentUser.user.hasPasswordCredential}
-            deletion={accountDeletion}
-            onCancel={onCancelAccountDeletion}
-            onRequest={onRequestAccountDeletion}
-            t={t}
-          />
-        ) : null}
-
-      </section>
-    </ModalFrame>
+      </div>
+      {section === 'help' && <HelpSection onStartTour={onOpenTour} t={t} />}
+      {section === 'deletion' && currentUser && canDelete ? (
+        <AccountDeletionSection
+          accountEmail={currentUser.user.email}
+          hasPasswordCredential={currentUser.user.hasPasswordCredential}
+          deletion={accountDeletion}
+          onCancel={onCancelAccountDeletion}
+          onRequest={onRequestAccountDeletion}
+          t={t}
+        />
+      ) : null}
+    </PreferencesDialog>
   );
 }
+
 function CloudAccountSection({
   cloudSyncAccount,
   onConnectCloudAccount,
@@ -1058,7 +1064,7 @@ export function SettingsPanel({
   onSaveStatusOptions: (statuses: StatusOption[]) => void;
   t: Translate;
 }) {
-  const [activeSection, setActiveSection] = useState<SettingsSectionKey>('general');
+  const [activeSection, setActiveSection] = useState('general');
   const [statusDraft, setStatusDraft] = useState('');
   const [statusColorDraft, setStatusColorDraft] = useState('#d7dee8');
   const [workspacePendingDeletion, setWorkspacePendingDeletion] =
@@ -1094,15 +1100,18 @@ export function SettingsPanel({
   }, [cleanupPreferredWorkspaceId, cleanupWorkspaceId, cleanupWorkspaces]);
   const settingsSections: Array<{ key: SettingsSectionKey; label: string; icon: IconName }> = [
     { key: 'general', label: t('settingsGeneral'), icon: 'settings' },
-    { key: 'statuses', label: t('statusOptions'), icon: 'status' },
+    { key: 'statuses', label: t('statuses'), icon: 'status' },
     { key: 'cleanup', label: t('cleanup'), icon: 'trash' },
   ];
+
+  const duplicateStatus = configuredStatuses.some((status) =>
+    status.name.toLocaleLowerCase() === statusDraft.trim().toLocaleLowerCase());
 
   const addStatus = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedStatus = statusDraft.trim();
 
-    if (!trimmedStatus) {
+    if (!trimmedStatus || duplicateStatus) {
       return;
     }
 
@@ -1112,177 +1121,152 @@ export function SettingsPanel({
 
   return (
     <>
-      <ModalFrame onClose={onClose}>
-        <section
-          aria-labelledby="settings-title"
-          aria-modal="true"
-          className="settings-panel"
-          role="dialog"
-        >
-        <div className="dialog-header">
-          <div>
-            <p className="detail-kicker">DumpTether</p>
-            <h2 id="settings-title">{t('settings')}</h2>
-          </div>
-          <button className="icon-button" onClick={onClose} type="button">
-            <Icon name="close" />
-            <span className="sr-only">{t('close')}</span>
-          </button>
-        </div>
+      <PreferencesDialog kind="settings" sections={settingsSections} active={activeSection}
+        onSelect={setActiveSection} onClose={onClose} t={t}>
+        {activeSection === 'general' && (
+          <section className="settings-section">
+            <h3>{t('language')}</h3>
+            <p>{t('languageHelp')}</p>
+            <div className="language-choices" role="group" aria-label={t('language')}>
+              {(['en', 'da'] as const).map((code) => (
+                <button key={code} type="button" aria-pressed={language === code}
+                  onClick={() => onChangeLanguage(code)}>
+                  <span>{code.toUpperCase()}</span>
+                  {code === 'en' ? t('english') : t('danish')}
+                  {language === code && <Icon name="check" />}
+                </button>
+              ))}
+            </div>
+            <div className="settings-shortcuts">
+              <h3>{t('wallShortcuts')}</h3>
+              <p>{t('addTask')}<kbd>Alt + N</kbd></p>
+              <p>{t('selectTasksForAction')}<kbd>Alt + X</kbd></p>
+            </div>
+          </section>
+        )}
 
-        <div className="settings-layout">
-          <nav className="settings-menu" aria-label={t('settingsSections')}>
-            {settingsSections.map((section) => (
+        {activeSection === 'statuses' ? (
+          <div className="settings-section settings-section-flat">
+            <h3>{t('statusOptions')}</h3>
+            <p>{t('statusHelp')}</p>
+            <form className="settings-inline-form" onSubmit={addStatus}>
+              <input
+                aria-label={t('addStatus')}
+                onChange={(event) => setStatusDraft(event.target.value)}
+                placeholder={t('addStatus')}
+                type="text"
+                value={statusDraft}
+              />
+              <input
+                aria-label={t('statusColor')}
+                onChange={(event) => setStatusColorDraft(event.target.value)}
+                type="color"
+                value={statusColorDraft}
+              />
+              <button className="icon-button" aria-label={t('addStatus')} disabled={!statusDraft.trim() || duplicateStatus} type="submit">
+                <Icon name="plus" />
+              </button>
+            </form>
+            {duplicateStatus && <p role="status">{t('duplicateStatus')}</p>}
+            <div className="settings-chip-list">
+              {configuredStatuses.map((status) => (
+                <span className="settings-chip settings-status-chip" key={status.name}>
+                  <input
+                    aria-label={`${t('statusColor')}: ${status.name}`}
+                    onChange={(event) => onSaveStatusOptions(configuredStatuses.map((candidate) =>
+                      candidate.name === status.name
+                        ? { ...candidate, color: event.target.value }
+                        : candidate))}
+                    type="color"
+                    value={status.color}
+                  />
+                  <span>{status.name}</span>
+                  <button
+                    className="tiny-icon-button"
+                    onClick={() =>
+                      onSaveStatusOptions(
+                        configuredStatuses.filter((currentStatus) => currentStatus.name !== status.name),
+                      )}
+                    aria-label={`${t('removeStatus')} · ${status.name}`}
+                    title={t('removeStatus')}
+                    type="button"
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {activeSection === 'cleanup' ? (
+          <div className="settings-section settings-section-flat">
+            <h3>{t('cleanup')}</h3>
+            <p>{t('cleanupFuture')}</p>
+            {cleanupWorkspaces.length > 0 ? (
+              <label className="field-label">
+                {t('cleanupBoard')}
+                <select
+                  onChange={(event) => setCleanupWorkspaceId(event.target.value)}
+                  value={cleanupWorkspaceId}
+                >
+                  {cleanupWorkspaces.map((cleanupCandidate) => (
+                    <option key={cleanupCandidate.id} value={cleanupCandidate.id}>
+                      {cleanupCandidate.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="form-help">{t('cleanupNeedsOwnedBoard')}</p>
+            )}
+            {cleanupIsCloudLinked ? (
+              <p className="form-help">{t('cleanupCloudLinkedUnavailable')}</p>
+            ) : null}
+            <div className="settings-action-grid">
               <button
-                aria-current={activeSection === section.key ? 'page' : undefined}
-                key={section.key}
-                onClick={() => setActiveSection(section.key)}
+                disabled={!cleanupWorkspace || cleanupIsCloudLinked}
+                onClick={() => setArchiveCleanupMode('all')}
                 type="button"
               >
-                <Icon name={section.icon} />
-                {section.label}
+                <Icon name="trash" />
+                {t('clearArchive')}
               </button>
-            ))}
-          </nav>
-
-          <div className="settings-content">
-            {activeSection === 'general' ? (
-              <div className="settings-section settings-section-flat">
-                <h3>{t('settingsGeneral')}</h3>
-                <label>
-                  {t('language')}
-                  <select
-                    onChange={(event) => onChangeLanguage(event.target.value as Language)}
-                    value={language}
-                  >
-                    <option value="en">{t('english')}</option>
-                    <option value="da">{t('danish')}</option>
-                  </select>
-                </label>
-              </div>
-            ) : null}
-
-            {activeSection === 'statuses' ? (
-              <div className="settings-section settings-section-flat">
-                <h3>{t('statusOptions')}</h3>
-                <form className="settings-inline-form" onSubmit={addStatus}>
-                  <input
-                    aria-label={t('addStatus')}
-                    onChange={(event) => setStatusDraft(event.target.value)}
-                    placeholder={t('addStatus')}
-                    type="text"
-                    value={statusDraft}
-                  />
-                  <input
-                    aria-label={t('statusColor')}
-                    onChange={(event) => setStatusColorDraft(event.target.value)}
-                    type="color"
-                    value={statusColorDraft}
-                  />                  <button className="icon-button" disabled={!statusDraft.trim()} type="submit">
-                    <Icon name="plus" />
-                  </button>
-                </form>
-                <div className="settings-chip-list">
-                  {configuredStatuses.map((status) => (
-                    <span className="settings-chip settings-status-chip" key={status.name}>
-                      <input
-                        aria-label={`${t('statusColor')}: ${status.name}`}
-                        onChange={(event) => onSaveStatusOptions(configuredStatuses.map((candidate) =>
-                          candidate.name === status.name
-                            ? { ...candidate, color: event.target.value }
-                            : candidate))}
-                        type="color"
-                        value={status.color}
-                      />
-                      {status.name}
-                      <button
-                        className="tiny-icon-button"
-                        onClick={() =>
-                          onSaveStatusOptions(
-                            configuredStatuses.filter((currentStatus) => currentStatus.name !== status.name),
-                          )}
-                        title={t('deleteNote')}
-                        type="button"
-                      >
-                        <Icon name="trash" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {activeSection === 'cleanup' ? (
-              <div className="settings-section settings-section-flat">
-                <h3>{t('cleanup')}</h3>
-                <p>{t('cleanupFuture')}</p>
-                {cleanupWorkspaces.length > 0 ? (
-                  <label className="field-label">
-                    {t('cleanupBoard')}
-                    <select
-                      onChange={(event) => setCleanupWorkspaceId(event.target.value)}
-                      value={cleanupWorkspaceId}
-                    >
-                      {cleanupWorkspaces.map((cleanupCandidate) => (
-                        <option key={cleanupCandidate.id} value={cleanupCandidate.id}>
-                          {cleanupCandidate.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <p className="form-help">{t('cleanupNeedsOwnedBoard')}</p>
-                )}
-                {cleanupIsCloudLinked ? (
-                  <p className="form-help">{t('cleanupCloudLinkedUnavailable')}</p>
-                ) : null}
-                <div className="settings-action-grid">
-                  <button
-                    disabled={!cleanupWorkspace || cleanupIsCloudLinked}
-                    onClick={() => setArchiveCleanupMode('all')}
-                    type="button"
-                  >
-                    <Icon name="trash" />
-                    {t('clearArchive')}
-                  </button>
-                  <button
-                    disabled={!cleanupWorkspace || cleanupIsCloudLinked}
-                    onClick={() => setArchiveCleanupMode('older')}
-                    type="button"
-                  >
-                    <Icon name="clock" />
-                    {t('clearOldTasks')}
-                  </button>
-                  <button
-                    disabled={
-                      !cleanupWorkspace ||
-                      cleanupIsCloudLinked ||
-                      configuredStatuses.length === 0
-                    }
-                    onClick={() => setArchiveCleanupMode('status')}
-                    type="button"
-                  >
-                    <Icon name="status" />
-                    {t('clearTasksWithStatus')}
-                  </button>
-                  <button
-                    className="danger-action"
-                    disabled={!cleanupWorkspace || !onDeleteWorkspace}
-                    onClick={() => setWorkspacePendingDeletion(cleanupWorkspace)}
-                    type="button"
-                  >
-                    <Icon name="trash" />
-                    {cleanupWorkspace
-                      ? `${t('deleteBoard')}: ${cleanupWorkspace.name}`
-                      : t('deleteBoard')}
-                  </button>
-                </div>
-              </div>
-            ) : null}
+              <button
+                disabled={!cleanupWorkspace || cleanupIsCloudLinked}
+                onClick={() => setArchiveCleanupMode('older')}
+                type="button"
+              >
+                <Icon name="clock" />
+                {t('clearOldTasks')}
+              </button>
+              <button
+                disabled={
+                  !cleanupWorkspace ||
+                  cleanupIsCloudLinked ||
+                  configuredStatuses.length === 0
+                }
+                onClick={() => setArchiveCleanupMode('status')}
+                type="button"
+              >
+                <Icon name="status" />
+                {t('clearTasksWithStatus')}
+              </button>
+              <button
+                className="danger-action"
+                disabled={!cleanupWorkspace || !onDeleteWorkspace}
+                onClick={() => setWorkspacePendingDeletion(cleanupWorkspace)}
+                type="button"
+              >
+                <Icon name="trash" />
+                {cleanupWorkspace
+                  ? `${t('deleteBoard')}: ${cleanupWorkspace.name}`
+                  : t('deleteBoard')}
+              </button>
+            </div>
           </div>
-        </div>
-        </section>
-      </ModalFrame>
+        ) : null}
+      </PreferencesDialog>
       {workspacePendingDeletion && onDeleteWorkspace ? (
         <DeleteWorkspaceDialog
           onClose={() => setWorkspacePendingDeletion(null)}

@@ -133,24 +133,31 @@
 
 .tour-board-switcher .icon { width: 15px; height: 15px; color: #596a78; }
 
-.tour-wall { min-width: 0; display: grid; gap: 12px; }
+.tour-wall { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 
 .tour-wall-header {
   display: flex;
-  gap: 20px;
-  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
   justify-content: space-between;
   padding: 17px 19px;
   border: 1px solid color-mix(in srgb, var(--tour-board-color) 72%, #788895);
   border-radius: 6px;
-  background: var(--tour-board-color);
+  background: color-mix(in srgb, var(--tour-board-color) 20%, white);
+  border-left: 4px solid var(--tour-board-color);
   color: #13232d;
 }
 
 .tour-wall-header h2,
 .tour-wall-header p { margin: 0; }
 .tour-wall-header h2 { margin-block: 3px 5px; font-size: 1.45rem; }
-.tour-wall-header > .workspace-title-block { flex: 1; }
+.tour-wall-header > .workspace-title-block { flex: 1 1 220px; }
+.tour-people { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.tour-people .member-chip-strip { min-width: 0; max-width: 100%; }
+@media (max-width: 800px) {
+  .tour-wall-header > .workspace-title-block { flex: none; width: 100%; }
+}
 .tour-wall-title-copy { flex-basis: 100%; }
 .tour-wall-title-copy > p:last-child { max-width: 720px; font-size: 0.82rem; line-height: 1.45; }
 
@@ -179,7 +186,8 @@
   font-size: 0.76rem;
   font-weight: 700;
 }
-.tour-category-row button[aria-pressed="true"] { border-color: #5b8581; background: #dceeed; }
+.tour-category-row button { min-height: 36px; border-radius: 7px; color: #314e4c; }
+.tour-category-row button[aria-pressed="true"] { border-color: #185e55; background: #185e55; color: white; }
 .tour-category-row .icon { width: 14px; height: 14px; }
 
 .tour-filter-bar {
@@ -343,7 +351,19 @@
 }
 
 @media (max-width: 720px) {
-  .product-tour-page { padding: 8px; }
+  .product-tour-page { padding: 8px; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+  .tour-intro-band { gap: 10px; padding: 12px; }
+  .tour-intro-band h1 { font-size: 1.28rem; }
+  .tour-intro-band > div:first-child > p:last-child { font-size: .86rem; }
+  .tour-intro-actions button { padding: 7px; font-size: .82rem; }
+  .tour-surface-nav button { flex: 1; justify-content: center; padding-inline: 5px; font-size: .81rem; }
+  .tour-surface-nav .icon { display: none; }
+  .tour-wall-header { padding: 12px; }
+  .tour-people .tour-member-list { flex-wrap: wrap; }
+  .tour-example-panel { padding: 10px; }
+  .tour-example-panel .panel-navigation { flex-wrap: wrap; }
+  .tour-example-panel .panel-navigation button { flex: 1; justify-content: center; }
+  .tour-example-panel .panel-navigation .icon { display: none; }
   .tour-intro-band, .tour-wall-header { align-items: start; flex-direction: column; }
   .tour-intro-actions { width: 100%; justify-content: stretch; }
   .tour-intro-actions > span { justify-content: center; }
@@ -369,5 +389,22 @@
     font-weight: 650;
   }
   .tour-filter-disclosure[aria-expanded="true"] { background: #184c48; color: white; }
+  .tour-filter-bar[data-expanded="true"] > :is(select, .tour-color-filter) { grid-column: 1 / -1; }
   .tour-filter-bar[data-expanded="false"] > :not(label, .tour-filter-disclosure) { display: none; }
 }
+.tour-create {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  flex: none;
+  padding: 10px 14px;
+  background: #185e55;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-weight: 650;
+}
+.tour-example-panel > header { align-items: center; justify-content: flex-start; }
+.tour-example-panel .panel-layout { border: 1px solid #dfe7ea; border-radius: 9px; overflow: hidden; }
+.tour-example-panel .panel-content { min-height: 220px; }
+.tour-example-panel .panel-content .settings-status-chip { grid-template-columns: auto 1fr; }

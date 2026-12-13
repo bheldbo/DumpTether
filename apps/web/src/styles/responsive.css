@@ -25,7 +25,6 @@
 @media (max-width: 620px) {
   .workspace { padding: 8px; }
   .task-board { gap: 10px; }
-  .settings-menu .icon { width: 18px; height: 18px; }
 
   .board-header,
   .detail-header,
@@ -216,16 +215,6 @@
     overflow: visible;
   }
 
-  .draft-task-header {
-    display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
-    align-items: start;
-    min-height: auto;
-    gap: 8px;
-    padding: 10px;
-    cursor: default;
-  }
-
   .task-detail-back-button {
     grid-column: 1;
     grid-row: 1;
@@ -248,21 +237,6 @@
     gap: 6px;
   }
 
-  .draft-task-header .detail-actions {
-    min-width: 0;
-  }
-
-  .draft-task-header .task-header-fields .draft-board-chip select {
-    min-width: 0;
-    flex: 1;
-    text-overflow: ellipsis;
-  }
-
-  .draft-task-header .draft-meta-chip,
-  .draft-task-header .detail-kicker {
-    overflow-wrap: anywhere;
-  }
-
   .task-detail-share-corner {
     grid-column: 1 / -1;
     grid-row: 3;
@@ -272,8 +246,7 @@
     margin-top: 4px;
   }
 
-  .task-header-fields,
-  .draft-task-controls {
+  .task-header-fields {
     gap: 6px;
     flex-wrap: wrap;
     overflow-x: visible;
@@ -338,9 +311,7 @@
     grid-template-columns: 1fr;
   }
 
-  .settings-layout {
-    grid-template-columns: 1fr;
-  }
+
 }
 
 @keyframes mobile-sidebar-enter {

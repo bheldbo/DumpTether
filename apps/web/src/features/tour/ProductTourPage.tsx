@@ -4,6 +4,8 @@ import { TourMembers, TourTaskCard, TourTaskDetail } from './TourTaskViews';
 import type { AddTaskTimelineEntryRequest } from '../../types';
 import { Icon } from '../../components/Icon';
 import type { Translate } from '../../localization';
+import { DraftTaskCard } from '../task-wall/DraftTaskCard';
+import { PanelNavigation, type PanelSection } from '../settings/PanelNavigation';
 import { GuidedTourOverlay } from './GuidedTourOverlay';
 import {
   buildTourBoards,
@@ -26,6 +28,8 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
     [desktopRuntime, t],
   );
   const [surface, setSurface] = useState<TourSurface>('wall');
+  const [creating, setCreating] = useState(false);
+  const [examples, setExamples] = useState<Partial<Record<TourBoardId, TourTask[]>>>({});
   const [boardId, setBoardId] = useState<TourBoardId>('work');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -41,7 +45,8 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
     }
   });
   const [checks, setChecks] = useState<Record<string, boolean>>({});
-  const board = boards.find((candidate) => candidate.id === boardId) ?? boards[0];
+  const sourceBoard = boards.find((candidate) => candidate.id === boardId) ?? boards[0];
+  const board = { ...sourceBoard, tasks: [...(examples[boardId] ?? []), ...sourceBoard.tasks] };
   const [addedNotes, setAddedNotes] = useState<Record<string, TourEntry[]>>({});
   const nextNoteId = useRef(0);
   function applyEdits(task: TourTask): TourTask {
@@ -133,8 +138,8 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
 
       <nav className="tour-surface-nav" aria-label={t('tourExploreTitle')}>
         <TourNavButton active={surface === 'wall'} icon="list" label={t('tourNavWall')} onClick={() => setSurface('wall')} />
-        <TourNavButton active={surface === 'settings'} icon="settings" label={t('tourNavSettings')} onClick={() => setSurface('settings')} />
-        <TourNavButton active={surface === 'account'} icon="user" label={t('tourNavAccount')} onClick={() => setSurface('account')} />
+        <TourNavButton active={surface === 'settings'} icon="settings" label={t('settings')} onClick={() => setSurface('settings')} />
+        <TourNavButton active={surface === 'account'} icon="user" label={t('account')} onClick={() => setSurface('account')} />
       </nav>
 
       {surface === 'wall' ? (
@@ -144,6 +149,7 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
           category={category}
           color={color}
           followUp={followUp}
+          onCreate={() => setCreating(true)}
           onAddNote={addNote}
           onBack={() => setTaskPath((previous) => previous.slice(0, -1))}
           backToParent={taskPath.length > 1}
@@ -163,7 +169,32 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
           t={t}
           visibleTasks={visibleTasks}
         />
-      ) : surface === 'settings' ? <TourSettings t={t} /> : <TourAccount t={t} />}
+      ) : <TourPreferences key={surface} account={surface === 'account'} t={t} />}
+
+      {creating && (
+        <DraftTaskCard
+          t={t}
+          workspaceId={board.id}
+          workspaceName={board.name}
+          workspaceColor={board.color}
+          projects={board.categories.map((name) => ({ id: name, name }))}
+          selectedProjectId={category === 'all' ? '' : category}
+          onCancel={() => setCreating(false)}
+          onSubmit={async (title, options) => {
+            const task: TourTask = {
+              id: `sample-${++nextNoteId.current}`, title, note: options.description || t('noNotesYet'),
+              description: options.description ?? '', category: options.category || t('noCategory'),
+              status: t('noStatus'), color: 'yellow', updated: t('tourToday'), followUp: 'none',
+              followUpLabel: '', entries: [], subtasks: [], members: [],
+            };
+            setExamples((previous) => ({ ...previous, [boardId]: [task, ...(previous[boardId] ?? [])] }));
+            selectBoard(boardId);
+            setTaskPath([task.id]);
+            setCreating(false);
+            return true;
+          }}
+        />
+      )}
 
       {guideIndex !== null ? (
         <GuidedTourOverlay
@@ -180,7 +211,8 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
   );
 }
 
-function TourWall({ board, boards, category, color, followUp, onAddNote, onBack, backToParent, parent, onOpenParent, onCategory, onCheck, onColor, onFollowUp, onSearch, onSelectBoard, onSelectTask, onStatus, search, selectedTask, status, t, visibleTasks }: {
+function TourWall({ onCreate, board, boards, category, color, followUp, onAddNote, onBack, backToParent, parent, onOpenParent, onCategory, onCheck, onColor, onFollowUp, onSearch, onSelectBoard, onSelectTask, onStatus, search, selectedTask, status, t, visibleTasks }: {
+  onCreate: () => void;
   board: ReturnType<typeof buildTourBoards>[number];
   boards: ReturnType<typeof buildTourBoards>;
   category: string;
@@ -206,6 +238,7 @@ function TourWall({ board, boards, category, color, followUp, onAddNote, onBack,
   visibleTasks: TourTask[];
 }) {
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+  const [showSharing, setShowSharing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterCount = [status, color, followUp].filter((value) => value !== 'all').length;
   return (
@@ -227,10 +260,19 @@ function TourWall({ board, boards, category, color, followUp, onAddNote, onBack,
           <header className="tour-wall-header">
             <div className="workspace-title-block">
               <div className="tour-wall-title-copy"><p className="detail-kicker">{t('tourExampleBoard')}</p><h2>{board.name}</h2><p>{board.story}</p></div>
-              <TourMembers members={board.members} />
+
             </div>
-            <span className="tour-static-label">{t('tourInteractiveHint')}</span>
+            <div className="tour-people">
+              <TourMembers members={board.members} />
+              <button type="button" className="wall-invite-button" aria-expanded={showSharing} onClick={() => setShowSharing(!showSharing)}>
+                <Icon name="userPlus" />{t('inviteMember')}
+              </button>
+            </div>
+            <button type="button" className="tour-create" onClick={onCreate}>
+              <Icon name="plus" />{t('addTask')}
+            </button>
           </header>
+          {showSharing && <p className="tour-example-note">{t('tourSharingHelp')} {t('tourExamplesOnly')}</p>}
           <div className="tour-category-row" aria-label={t('category')}>
             <button aria-pressed={category === 'all'} onClick={() => onCategory('all')} type="button">{t('allProjects')}</button>
             {board.categories.map((candidate) => <button aria-pressed={category === candidate} key={candidate} onClick={() => onCategory(category === candidate ? 'all' : candidate)} type="button"><Icon name="tag" />{candidate}</button>)}
@@ -260,12 +302,67 @@ function TourWall({ board, boards, category, color, followUp, onAddNote, onBack,
   );
 }
 
-function TourSettings({ t }: { t: Translate }) {
-  return <section className="tour-example-panel"><header><Icon name="settings" /><div><p className="detail-kicker">{t('tourNavSettings')}</p><h2>{t('tourSettingsTitle')}</h2><p>{t('tourSettingsIntro')}</p></div></header><div className="tour-setting-row"><div><strong>{t('tourStatusSettings')}</strong><p>{t('tourStatusSettingsHelp')}</p></div><span>{t('tourStatusActive')}</span><span>{t('tourStatusWaiting')}</span><span>{t('tourStatusDone')}</span></div><p className="tour-example-note"><Icon name="shield" />{t('tourExamplesOnly')}</p></section>;
-}
-
-function TourAccount({ t }: { t: Translate }) {
-  return <section className="tour-example-panel"><header><Icon name="user" /><div><p className="detail-kicker">{t('tourNavAccount')}</p><h2>{t('tourAccountTitle')}</h2><p>{t('tourAccountIntro')}</p></div></header><div className="tour-account-status"><span className="tour-local-dot" /> <div><strong>{t('tourLocalFirst')}</strong><p>{t('tourLocalFirstHelp')}</p></div></div><div className="tour-account-status"><Icon name="cloud" /><div><strong>{t('tourCloudOptional')}</strong><p>{t('tourCloudOptionalHelp')}</p></div></div><div className="tour-account-status"><Icon name="users" /><div><strong>{t('tourSharingTitle')}</strong><p>{t('tourSharingHelp')}</p></div></div></section>;
+function TourPreferences({ account, t }: { account: boolean; t: Translate }) {
+  const sections: PanelSection[] = account ? [
+    { key: 'profile', label: t('profile'), icon: 'user' },
+    { key: 'notifications', label: t('notifications'), icon: 'mail' },
+    { key: 'sessions', label: t('sessions'), icon: 'shield' },
+    { key: 'help', label: t('help'), icon: 'help' },
+  ] : [
+    { key: 'general', label: t('settingsGeneral'), icon: 'settings' },
+    { key: 'statuses', label: t('statuses'), icon: 'status' },
+    { key: 'cleanup', label: t('cleanup'), icon: 'trash' },
+  ];
+  const [active, setActive] = useState(sections[0].key);
+  const [sampleLanguage, setSampleLanguage] = useState('');
+  const [colors, setColors] = useState(['#7ac6b1', '#f7d185', '#b6bcea']);
+  const copy: Record<string, string> = {
+    general: t('tourExamplesOnly'), statuses: t('tourStatusSettingsHelp'), cleanup: t('cleanupFuture'),
+    profile: t('tourProfileBody'), notifications: t('emailNotificationsHelp'),
+    sessions: t('tourSessionHelp'), help: t('accountHelpIntro'),
+  };
+  return (
+    <section className="tour-example-panel">
+      <header>
+        <Icon name={account ? 'user' : 'settings'} />
+        <h2>{account ? t('account') : t('settings')}</h2>
+      </header>
+      <div className="panel-layout">
+        <PanelNavigation sections={sections} active={active} onSelect={setActive} label={account ? t('account') : t('settings')} />
+        <div className="panel-content">
+          <section className="settings-section">
+            <h3>{active === 'general' ? t('language') : sections.find((item) => item.key === active)?.label}</h3>
+            <p>{copy[active]}</p>
+            {active === 'general' && (
+              <div className="language-choices">
+                {(['english', 'danish'] as const).map((language) => (
+                  <button type="button" key={language} aria-pressed={sampleLanguage === language}
+                    onClick={() => setSampleLanguage(language)}>
+                    {t(language)}{sampleLanguage === language && <Icon name="check" />}
+                  </button>
+                ))}
+              </div>
+            )}
+            {active === 'statuses' && (
+              <div className="settings-chip-list">
+                {[t('tourStatusActive'), t('tourStatusWaiting'), t('tourStatusDone')].map((name, index) => (
+                  <label key={name} className="settings-status-chip">
+                    <input type="color" value={colors[index]} onChange={(event) =>
+                      setColors(colors.map((value, i) => i === index ? event.target.value : value))} />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            )}
+            {active === 'profile' && <p>{t('tourCloudOptionalHelp')}</p>}
+            {active === 'notifications' && <p>{t('tourSharingHelp')}</p>}
+            {active === 'help' && <p>{t('faqChecklistAnswer')}</p>}
+          </section>
+        </div>
+      </div>
+      <p className="tour-example-note"><Icon name="shield" />{t('tourExamplesOnly')}</p>
+    </section>
+  );
 }
 
 function TourNavButton({ active, icon, label, onClick }: { active: boolean; icon: 'list' | 'settings' | 'user'; label: string; onClick: () => void }) {

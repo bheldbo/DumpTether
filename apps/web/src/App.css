@@ -7,3 +7,5 @@
 @import './styles/responsive.css';
 @import './features/timeline/TimelinePanel.css';
 @import './features/navigation/Sidebar.css';
+@import './features/settings/Preferences.css';
+@import './features/task-wall/DraftTaskCard.css';

@@ -4,10 +4,10 @@
   --workspace-chip-border: #28393224;
   --workspace-chip-glow: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 7px 12px;
-  padding: 9px 13px;
+  grid-template-columns: minmax(0, 1fr) fit-content(65%);
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--workspace-color) 20%, #d2dcd7);
   border-inline-start: 4px solid var(--workspace-color);
   border-radius: 7px;
@@ -72,12 +72,12 @@
 .wall-heading-title .color-trigger > .icon { display: none; }
 .wall-heading-sharing { max-width: 100%; flex-wrap: nowrap; gap: 4px; }
 .wall-heading-sharing:has(.member-chip-strip:empty):not(:has(button)) { display: none; }
-.wall-heading .member-chip-strip { flex-wrap: wrap; gap: 4px; }
+.wall-heading .member-chip-strip { min-width: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
 .wall-heading .member-chip-strip:empty { display: none; }
 
 .wall-heading .member-chip,
 .wall-heading .pending-invite-chip {
-  min-height: 26px;
+  min-height: 32px;
   max-width: min(13rem, 100%);
   gap: 4px;
   padding: 2px 7px;
@@ -106,7 +106,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 30px;
+  min-height: 34px;
   padding: 3px 7px;
   border: 1px dashed #91a29c;
   border-radius: 6px;
@@ -118,14 +118,15 @@
 
 .wall-heading-actions {
   max-width: 100%;
-  flex-direction: column;
-  align-items: end;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 10px;
 }
-.wall-heading .sort-menu { display: block; width: auto; max-width: 100%; }
+.wall-heading .sort-menu { display: block; width: auto; flex: none; max-width: 100%; }
 .wall-heading .sort-menu-trigger {
   display: flex;
   gap: 5px;
-  min-height: 30px;
+  min-height: 34px;
   padding: 4px 8px;
   background: #ffffff80;
   border: 1px solid var(--workspace-chip-border);
@@ -140,7 +141,8 @@
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
+  align-items: center;
+  gap: 7px;
   overflow-x: auto;
   padding: 2px;
   margin: -2px;
@@ -148,24 +150,57 @@
 }
 
 .wall-heading .project-tag-strip > * { flex: none; max-width: 100%; }
+.wall-heading .project-tag-wrap {
+  border-radius: 7px;
+  border: 1px solid #cad7d6;
+  background: #ffffffbd;
+  overflow: hidden;
+}
 .wall-heading .project-tag,
 .wall-heading .project-tag-edit {
-  min-height: 26px;
-  height: 26px;
-  padding-block: 3px;
+  min-height: 34px;
+  height: auto;
+  border: 0;
+  border-radius: 0;
   box-shadow: none;
+  background: transparent;
+  color: #364d50;
+  gap: 7px;
+  font-size: .82rem;
+  font-weight: 580;
 }
-.wall-heading .project-tag { gap: 4px; font-size: .75rem; font-weight: 600; }
+.wall-heading .project-tag-strip > button {
+  min-height: 36px;
+  border: 1px solid #cad7d6;
+  border-radius: 7px;
+  background: #ffffffbd;
+}
+.wall-heading .project-tag-strip .project-tag[aria-pressed="true"] { background: #185e55; color: white; }
+.wall-heading .project-tag-edit {
+  width: 31px;
+  flex-shrink: 0;
+  margin: 0;
+  border-left: 1px solid #243b4c1a;
+}
+.wall-heading .project-tag-edit .icon { width: 14px; height: 14px; }
+.wall-heading :is(.project-tag-edit, .project-tag, .wall-invite-button):hover { background: #dcece8; }
 .wall-heading .project-tag span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.wall-heading .project-tag[aria-pressed="true"] { outline: 1px solid currentColor; outline-offset: -2px; }
+.wall-category-swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid #183d4633;
+  background: #c6d6d8;
+}
 .wall-heading .project-tag-add { border-style: dashed; background: transparent; }
-
-/* Keep the color palette outside the scroll strip while editing a category. */
-.wall-heading .project-tag-strip:has(.project-tag-editor) { flex-wrap: wrap; overflow: visible; }
+.wall-heading .workspace-sync-actions { grid-column: 1 / -1; }
 .wall-heading .project-tag-editor {
   position: relative;
   min-width: 0;
-  width: min(24rem, 100%);
+  grid-column: 1 / -1;
+  width: min(27rem, 100%);
+  border-radius: 8px;
   grid-template-columns: minmax(4rem, 1fr);
   grid-auto-columns: auto;
   grid-auto-flow: column;
@@ -179,7 +214,7 @@
   outline-offset: 0;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 980px), (min-width: 1101px) and (max-width: 1350px) {
   .wall-heading .sort-menu-short { display: inline; color: #334940; }
   .wall-heading .sort-menu-label,
   .wall-heading .sort-menu-value { display: none; }
@@ -188,19 +223,24 @@
 @media (max-width: 620px) {
   .workspace-header.wall-heading { position: relative; gap: 4px 8px; padding: 7px 8px; }
   .wall-heading-main { display: contents; }
+  .workspace-header.wall-heading { grid-template-columns: minmax(0, 1fr) auto; }
   .wall-heading-title { grid-area: 1 / 1; align-self: center; min-height: 36px; }
   .wall-heading-title:has(.inline-heading-input) { min-height: 36px; }
   .wall-heading-title .color-popover { position: static; }
   .wall-heading-title .color-popover-panel { top: 100%; left: 6px; }
-  .wall-heading-actions { grid-area: 1 / 2; }
-  .wall-heading-sharing { grid-column: 1 / -1; }
+  .wall-heading-actions { display: contents; }
+  .wall-heading .sort-menu { grid-area: 1 / 2; }
+  .wall-heading-sharing { grid-column: 1 / -1; justify-content: space-between; }
   .wall-archive-label { grid-column: 1 / -1; justify-self: start; }
   .wall-heading .member-chip-strip { flex-wrap: nowrap; overflow-x: auto; }
   .wall-heading .sort-menu-trigger,
   .wall-heading-title .color-trigger,
   .wall-invite-button { min-height: 36px; }
   .wall-heading .project-tag,
-  .wall-heading .project-tag-edit { min-height: 32px; height: 32px; }
+  .wall-heading .project-tag-edit { min-height: 38px; height: 38px; }
+  .wall-heading .project-tag-edit { width: 36px; }
+  .wall-heading .project-tag-strip > button { min-height: 40px; }
+  .wall-heading .project-tag-editor input { font-size: 1rem; }
   .wall-heading .workspace-sync-actions { width: auto; }
   .wall-heading .workspace-sync-actions > * { max-width: 8rem; }
 }

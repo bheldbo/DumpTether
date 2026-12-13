@@ -141,16 +141,18 @@ export function buildTourGuideSteps(t: Translate, desktopRuntime: boolean): Tour
   return [
     { id: 'welcome', surface: 'wall', boardId: 'work', title: t('tourStepWelcomeTitle'), body: t('tourStepWelcomeBody') },
     { id: 'boards', surface: 'wall', boardId: 'work', title: t('tourStepBoardsTitle'), body: t('tourStepBoardsBody') },
+    { id: 'create', surface: 'wall', boardId: 'work', title: t('tourCreateTitle'), body: t('tourCreateBody') },
     { id: 'sharing', surface: 'wall', boardId: 'work', title: t('tourStepSharingTitle'), body: t('tourStepSharingBody') },
     { id: 'subtasks', surface: 'wall', boardId: 'work', title: t('tourStepSubtasksTitle'), body: t('tourStepSubtasksBody') },
     { id: 'path', surface: 'wall', boardId: 'work', taskId: 'pickup', title: t('tourStepPathTitle'), body: t('tourStepPathBody') },
     { id: 'packing', surface: 'wall', boardId: 'vacation', taskId: 'packing-together', title: t('tourStepPackingTitle'), body: t('tourStepPackingBody') },
     { id: 'filters', surface: 'wall', boardId: 'work', title: t('tourStepFiltersTitle'), body: t('tourStepFiltersBody') },
+    { id: 'settings', surface: 'settings', title: t('tourNavSettings'), body: t('tourPreferencesBody') },
     {
       id: 'account',
       surface: 'account',
-      title: desktopRuntime ? t('tourStepAccountDesktopTitle') : t('tourStepAccountWebTitle'),
-      body: desktopRuntime ? t('tourStepAccountDesktopBody') : t('tourStepAccountWebBody'),
+      title: t('tourNavAccount'),
+      body: desktopRuntime ? `${t('tourStepAccountDesktopBody')} ${t('tourProfileBody')}` : t('tourProfileBody'),
     },
   ];
 }
