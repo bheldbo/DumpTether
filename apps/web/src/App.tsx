@@ -1813,6 +1813,7 @@ function App() {
     try {
       const created = await createTaskItem({
         title,
+        description: options.description,
         projectId: options.projectId ?? null,
         category: options.category ?? null,
       }, {
@@ -2579,6 +2580,7 @@ function App() {
             onCopyTaskItemsToWorkspace={handleCopyTaskItemsToWorkspace}
             onCreateTaskItem={handleCreateTaskItem}
             onCreateSubtask={handleCreateSubtask}
+            onListDraftProjects={listProjects}
             onListSubtasks={handleListSubtasks}
             onCreateProject={handleCreateProject}
             onCreateTaskShareLink={handleCreateTaskShareLink}

@@ -20,8 +20,10 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - Every focused task must retain visible hierarchy context and feel like a document in that path: Board → Task for a root task and Board → Parent → Subtask for a child. Board and parent segments are clickable. Back returns to the surface that opened the child; deleting a child returns to its parent.
 - Subtasks cannot be shared directly. Sharing is available at board and root-task level only.
 - Subtasks use status such as `Done` for completion. Their destructive action is a confirmed permanent Delete, not Archive.
+- Keep the board name and color together. Align members with the invitation and sort controls. Use the row below for categories, with distinct filter and edit buttons. Keep category editing outside the scrolling strip.
 - Creating a task should start from a compact `+` action so the wall keeps the screen.
-- Pressing Enter in quick-create creates the task immediately.
+- Keep the wall in place behind the task draft. Enter in the title creates the task when a board is set. Allow an optional description and board-specific category, and confirm before discarding entered text.
+- The active board supplies the categories. After a board choice in All tasks, load only that board's categories and ignore older responses.
 - After creation, focus the new task.
 - Quick syntax such as `Call Jan #Waiting` or `Order trackers @Procurement` is future work, not MVP behavior yet.
 
@@ -53,6 +55,9 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 ## Localization
 
 - The UI should support English and Danish first.
+- Settings and Account share a dialog header and section navigation. On phones keep the close button and sections reachable while the content scrolls.
+- Settings holds language and keyboard shortcuts, status colors and board cleanup. Account separates profile, invitations and email preferences, sessions, help and account deletion. Show pending deletion prominently even outside the deletion section.
+- Keep role-dependent controls and confirmation steps intact. All tasks is excluded from profile board memberships.
 - Language selection belongs in sidebar settings.
 - Localization should cover the main navigation and task-wall controls before deeper admin text.
 
@@ -71,7 +76,7 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 
 - Signed-out users should be able to open a localized, client-only example tour without creating an account.
 - Example boards and tasks must remain static in browser memory and must never be written to the API or a user's account.
-- The tour should demonstrate boards, checklists, categories, temporary filters, follow-ups, task colors, and compact note history through realistic scenarios.
+- The tour should demonstrate local task creation, Settings and Account sections, boards, checklists, categories, temporary filters, follow-ups, task colors, and compact note history through realistic scenarios.
 - Tour controls should behave like the product where practical: board switching, filtering, and opening a task should be interactive.
 - The page must clearly label example data and provide a direct route back to login or the user's task wall.
 

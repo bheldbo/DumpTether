@@ -16,7 +16,6 @@ import {
   isOwnerRole,
 } from '../../appUtils';
 import { type Translate } from '../../localization';
-import { getContextChipStyle } from '../../taskUtils';
 import type {
   CreateWorkspaceInvitationRequest,
   ProjectResponse,
@@ -135,6 +134,13 @@ export function WorkspaceHeader({
     setProjectName('');
     setProjectColor('');
     setPendingDeleteProject(null);
+  };
+
+  const cancelCategoryEditor = () => {
+    cancelProjectEditing();
+    setNewProjectIsOpen(false);
+    setNewProjectName('');
+    setNewProjectColor('');
   };
 
   const cancelWorkspaceEditing = () => {
@@ -256,6 +262,8 @@ export function WorkspaceHeader({
           {archiveModeIsActive && (
             <span className="wall-archive-label"><Icon name="archive" />{t('archive')}</span>
           )}
+        </div>
+        <div className="wall-heading-actions">
           <div className="wall-heading-sharing">
             <div className="member-chip-strip" aria-label={t('members')}>
               {members.slice(0, 3).map((member) => (
@@ -312,194 +320,152 @@ export function WorkspaceHeader({
               </button>
             ) : null}
           </div>
-          {inviteIsOpen ? (
-            <ShareDialog
-              existingTaskShares={[]}
-              focusedWorkspaceMemberId={focusedMemberId}
-              onClose={() => setInviteIsOpen(false)}
-              onCreate={async (email, role) => {
-                const created = await onCreateWorkspaceInvitation({
-                  email,
-                  role: role as WorkspaceMembershipRole,
-                });
-
-                return {
-                  expiresAt: created.expiresAt,
-                  token: created.token ?? '',
-                };
-              }}
-              onRemoveWorkspaceMember={onRemoveWorkspaceMember}
-              onRevokeTaskShare={undefined}
-              onRevokeWorkspaceInvitation={onRevokeWorkspaceInvitation}
-              onUpdateWorkspaceMemberRole={onUpdateWorkspaceMemberRole}
-              pendingInvitations={pendingInvitations}
-              roleMode="workspace"
-              t={t}
-              title={workspace ? formatWorkspaceName(workspace.name, t) : t('workspaces')}
-              workspaceMembers={members}
-            />
-          ) : null}
-        </div>
-        <div className="wall-heading-actions">
           <SortMenu onChange={onChangeSort} sort={sort} t={t} />
-          {canSyncWorkspace ? (
-            <div className="workspace-sync-actions">
-              <BoardSyncStatus syncRoot={syncRoot} t={t} />
-              <button
-                className="sync-board-button"
-                onClick={onOpenCloudSync}
-                title={t('syncBoard')}
-                type="button"
-              >
-                <Icon name="cloud" />
-                <span>{t('syncBoard')}</span>
-              </button>
-            </div>
-          ) : null}
         </div>
         <div className="project-tag-strip" aria-label={t('projectTags')}>
           <button
             className="project-tag"
             aria-pressed={selectedProjectIds.length === 0}
-            data-selected={selectedProjectIds.length === 0}
             onClick={() => onSelectProjectFilter('')}
             type="button"
           >
             {t('allProjects')}
           </button>
-          {projects.map((project) =>
-            editingProjectId === project.id ? (
-              <form
-                className="project-tag-editor"
-                key={project.id}
-                onSubmit={(event) => void saveProject(event)}
-              >
-                <input
-                  aria-label={t('editProject')}
-                  onChange={(event) => setProjectName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      cancelProjectEditing();
-                    }
-                  }}
-                  required
-                  type="text"
-                  value={projectName}
-                />
-                <ColorPickerPopover
-                  color={projectColor}
-                  colorOptions={colorOptions}
-                  label={`${project.name} ${t('color')}`}
-                  onChange={setProjectColor}
-                  t={t}
-                />
-                <button className="tiny-icon-button" title={t('saved')} type="submit">
-                  <Icon name="check" />
-                </button>
-                <button
-                  className="tiny-icon-button"
-                  onClick={cancelProjectEditing}
-                  title={t('cancel')}
-                  type="button"
-                >
-                  <Icon name="close" />
-                </button>
-                <button
-                  className="tiny-icon-button danger-icon-button"
-                  onClick={() => setPendingDeleteProject(project)}
-                  title={t('deleteProjectTag')}
-                  type="button"
-                >
-                  <Icon name="trash" />
-                </button>
-              </form>
-            ) : (
-              <span className="project-tag-wrap" key={project.id}>
-                <button
-                  className="project-tag"
-                  aria-pressed={selectedProjectIds.includes(project.id)}
-                  data-selected={selectedProjectIds.includes(project.id)}
-                  onClick={() => onSelectProjectFilter(project.id)}
-                  style={getContextChipStyle(project.color)}
-                  title={project.name}
-                  type="button"
-                >
-                  <span>{project.name}</span>
-                </button>
-                {canManageWorkspaceMetadata ? (
-                  <button
-                    className="tiny-icon-button project-tag-edit"
-                    onClick={() => startProjectEditing(project)}
-                    title={t('editProject')}
-                    type="button"
-                  >
-                    <Icon name="edit" />
-                  </button>
-                ) : null}
-              </span>
-            ),
-          )}
-          {canManageWorkspaceMetadata && newProjectIsOpen ? (
-            <form
-              className="project-tag-editor"
-              onSubmit={(event) => void createProjectFromInlineForm(event)}
-            >
-              <input
-                aria-label={t('newProjectTag')}
-                autoFocus
-                onChange={(event) => setNewProjectName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    setNewProjectName('');
-                    setNewProjectColor('');
-                    setNewProjectIsOpen(false);
-                  }
-                }}
-                placeholder={t('newProjectTag')}
-                type="text"
-                value={newProjectName}
-              />
-              <ColorPickerPopover
-                color={newProjectColor}
-                colorOptions={colorOptions}
-                label={t('color')}
-                onChange={setNewProjectColor}
-                t={t}
-              />
+          {projects.map((project) => (
+            <span className="project-tag-wrap" key={project.id}>
               <button
-                className="tiny-icon-button"
-                disabled={!newProjectName.trim() || projectIsSubmitting}
-                title={t('saved')}
-                type="submit"
-              >
-                <Icon name="check" />
-              </button>
-              <button
-                className="tiny-icon-button"
-                onClick={() => {
-                  setNewProjectName('');
-                  setNewProjectColor('');
-                  setNewProjectIsOpen(false);
-                }}
-                title={t('cancel')}
+                className="project-tag"
+                aria-pressed={selectedProjectIds.includes(project.id)}
+                onClick={() => onSelectProjectFilter(project.id)}
+                title={project.name}
                 type="button"
               >
-                <Icon name="close" />
+                <span className="wall-category-swatch" style={{ backgroundColor: project.color || undefined }} aria-hidden="true" />
+                <span>{project.name}</span>
               </button>
-            </form>
-          ) : canManageWorkspaceMetadata ? (
+              {canManageWorkspaceMetadata && (
+                <button
+                  className="tiny-icon-button project-tag-edit"
+                  aria-expanded={editingProjectId === project.id}
+                  aria-label={`${t('editProject')} · ${project.name}`}
+                  onClick={() => {
+                    setNewProjectIsOpen(false);
+                    if (editingProjectId === project.id) cancelProjectEditing();
+                    else startProjectEditing(project);
+                  }}
+                  title={t('editProject')}
+                  type="button"
+                >
+                  <Icon name="edit" />
+                </button>
+              )}
+            </span>
+          ))}
+          {canManageWorkspaceMetadata && (
             <button
               className="project-tag project-tag-add"
-              onClick={() => setNewProjectIsOpen(true)}
-              title={t('newProjectTag')}
+              aria-expanded={newProjectIsOpen}
+              onClick={() => {
+                cancelProjectEditing();
+                setNewProjectIsOpen(!newProjectIsOpen);
+              }}
               type="button"
             >
               <Icon name="plus" />
               <span>{t('newProjectTag')}</span>
             </button>
-          ) : null}
+          )}
         </div>
+        {canSyncWorkspace ? (
+          <div className="workspace-sync-actions">
+            <BoardSyncStatus syncRoot={syncRoot} t={t} />
+            <button
+              className="sync-board-button"
+              onClick={onOpenCloudSync}
+              title={t('syncBoard')}
+              type="button"
+            >
+              <Icon name="cloud" />
+              <span>{t('syncBoard')}</span>
+            </button>
+          </div>
+        ) : null}
+        {canManageWorkspaceMetadata && (editingProjectId || newProjectIsOpen) && (
+          <form
+            className="project-tag-editor"
+            key={editingProjectId || 'create-category'}
+            onSubmit={(event) => void (editingProjectId ? saveProject(event) : createProjectFromInlineForm(event))}
+          >
+            <input
+              aria-label={t(editingProjectId ? 'editProject' : 'newProjectTag')}
+              autoFocus
+              onChange={(event) => (editingProjectId ? setProjectName : setNewProjectName)(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') cancelCategoryEditor();
+              }}
+              placeholder={t(editingProjectId ? 'editProject' : 'newProjectTag')}
+              required
+              type="text"
+              value={editingProjectId ? projectName : newProjectName}
+            />
+            <ColorPickerPopover
+              color={editingProjectId ? projectColor : newProjectColor}
+              colorOptions={colorOptions}
+              label={t('color')}
+              onChange={editingProjectId ? setProjectColor : setNewProjectColor}
+              t={t}
+            />
+            <button
+              className="tiny-icon-button"
+              disabled={!(editingProjectId ? projectName : newProjectName).trim() || projectIsSubmitting}
+              title={t('saved')}
+              type="submit"
+            >
+              <Icon name="check" />
+            </button>
+            <button className="tiny-icon-button" onClick={cancelCategoryEditor} title={t('cancel')} type="button">
+              <Icon name="close" />
+            </button>
+            {editingProjectId && (
+              <button
+                className="tiny-icon-button danger-icon-button"
+                onClick={() => setPendingDeleteProject(projects.find((project) => project.id === editingProjectId) ?? null)}
+                title={t('deleteProjectTag')}
+                type="button"
+              >
+                <Icon name="trash" />
+              </button>
+            )}
+          </form>
+        )}
       </header>
+      {inviteIsOpen ? (
+        <ShareDialog
+          existingTaskShares={[]}
+          focusedWorkspaceMemberId={focusedMemberId}
+          onClose={() => setInviteIsOpen(false)}
+          onCreate={async (email, role) => {
+            const created = await onCreateWorkspaceInvitation({
+              email,
+              role: role as WorkspaceMembershipRole,
+            });
+            return {
+              expiresAt: created.expiresAt,
+              token: created.token ?? '',
+            };
+          }}
+          onRemoveWorkspaceMember={onRemoveWorkspaceMember}
+          onRevokeTaskShare={undefined}
+          onRevokeWorkspaceInvitation={onRevokeWorkspaceInvitation}
+          onUpdateWorkspaceMemberRole={onUpdateWorkspaceMemberRole}
+          pendingInvitations={pendingInvitations}
+          roleMode="workspace"
+          t={t}
+          title={workspace ? formatWorkspaceName(workspace.name, t) : t('workspaces')}
+          workspaceMembers={members}
+        />
+      ) : null}
+
       {pendingDeleteProject ? (
         <DeleteProjectDialog
           onClose={() => setPendingDeleteProject(null)}

@@ -105,6 +105,7 @@ export function TaskBoard({
   onDeleteProject,
   onDeleteSubtask,
   onDeleteTimelineEntry,
+  onListDraftProjects,
   onListSubtasks,
   onReopen,
   onReopenTaskItems,
@@ -166,6 +167,7 @@ export function TaskBoard({
     parentTaskItem: TaskItemDetailResponse,
     requestBody: CreateTaskItemRequest,
   ) => Promise<TaskItemDetailResponse>;
+  onListDraftProjects: (options: { workspaceId: string; signal: AbortSignal }) => Promise<ProjectResponse[]>;
   onListSubtasks: (
     parentTaskItem: TaskItemDetailResponse,
   ) => Promise<TaskItemSummaryResponse[]>;
@@ -291,8 +293,8 @@ export function TaskBoard({
       : visibleTaskItems.find((taskItem) => taskItem.id === selectedTaskId) ??
         (selectedTask?.id === selectedTaskId ? selectedTask : null)
     : null;
-  const focusModeIsEnabled = Boolean(selectedTaskId) || draftTaskIsOpen;
-  const displayedTaskItems = selectedTaskId || draftTaskIsOpen
+  const focusModeIsEnabled = Boolean(selectedTaskId);
+  const displayedTaskItems = selectedTaskId
     ? focusedTaskItem ? [focusedTaskItem] : []
     : visibleTaskItems;
   const focusedTaskWorkspace = selectedTask
@@ -642,12 +644,15 @@ export function TaskBoard({
               setDraftTaskIsOpen(false);
               setDraftTaskTarget(null);
             }}
-            onCreateTaskItem={onCreateTaskItem}
-            onCreated={(createdTask) => {
+            onSubmit={async (title, options) => {
+              const createdTask = await onCreateTaskItem(title, options);
+              if (!createdTask) return false;
               setDraftTaskIsOpen(false);
               setDraftTaskTarget(null);
               onSelectTaskItem(createdTask.id, createdTask.workspaceId, 'wall');
+              return true;
             }}
+            onListProjects={workspaceIsSystemAllTasks ? onListDraftProjects : undefined}
             onWorkspaceChange={workspaceIsSystemAllTasks
               ? (workspaceId) => {
                   const targetWorkspace = creatableWorkspaces.find((candidate) =>
