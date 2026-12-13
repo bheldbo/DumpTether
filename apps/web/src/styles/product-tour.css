@@ -193,6 +193,7 @@
   background: #fff;
 }
 
+.tour-filter-disclosure { display: none; }
 .tour-filter-bar > label {
   min-width: 0;
   display: grid;
@@ -217,12 +218,11 @@
 .tour-color-filter button[aria-pressed="true"] { outline: 2px solid #174f4b; outline-offset: 1px; }
 .tour-color-filter .icon { width: 14px; height: 14px; }
 
-.tour-task-grid { min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.tour-task-grid { min-width: 0; display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .tour-task-card {
   min-width: 0;
-  min-height: 245px;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  align-content: start;
   gap: 10px;
   padding: 15px;
   border: 1px solid rgba(24, 33, 44, 0.14);
@@ -230,13 +230,24 @@
   color: #19232c;
   text-align: left;
   box-shadow: 0 12px 25px rgba(37, 49, 59, 0.12);
-  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.tour-task-card-main {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
 }
 .tour-task-card[data-color="yellow"], .tour-task-detail[data-color="yellow"] { background: #fff1a8; }
 .tour-task-card[data-color="blue"], .tour-task-detail[data-color="blue"] { background: #a9cdf8; }
 .tour-task-card[data-color="green"], .tour-task-detail[data-color="green"] { background: #a7e5be; }
 .tour-task-card[data-color="pink"], .tour-task-detail[data-color="pink"] { background: #f5b6c5; }
-.tour-task-card:hover { transform: translateY(-2px); box-shadow: 0 16px 30px rgba(37, 49, 59, 0.17); }
+.tour-task-card-main:hover .tour-task-topline strong { text-decoration: underline; }
 .tour-task-topline { display: flex; gap: 8px; justify-content: space-between; }
 .tour-task-topline strong { font-size: 1rem; line-height: 1.25; }
 .tour-task-topline small { flex: 0 0 auto; color: rgba(24, 33, 44, 0.66); }
@@ -253,21 +264,31 @@
 .tour-empty-state { grid-column: 1 / -1; margin: 0; padding: 28px; border: 1px dashed #c5d1d8; border-radius: 7px; background: #fff; color: #657586; }
 
 .tour-task-detail { min-height: 460px; display: grid; align-content: start; gap: 16px; padding: 18px; border: 1px solid rgba(24, 33, 44, 0.14); border-radius: 5px; }
-.tour-task-detail > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
-.tour-task-detail > header > button {
+.tour-detail-path {
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 6px;
+  gap: 8px 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--task-note-chip-border);
+}
+.tour-detail-path nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+.tour-detail-path button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 3px;
   background: transparent;
   color: inherit;
-  text-align: left;
+  font: inherit;
 }
-.tour-task-detail > header > button:hover { background: rgba(255, 255, 255, 0.45); }
-.tour-task-detail > header > button > span { display: grid; }
-.tour-task-detail > header strong { font-size: 1.4rem; overflow-wrap: anywhere; }
+.tour-path-back::after { position: absolute; inset: 0; content: ''; }
+.tour-detail-path nav button { position: relative; z-index: 1; text-decoration: underline; }
+.tour-detail-path button:hover { background: var(--task-note-chip-bg); }
+.tour-detail-path strong { font-size: 1.15rem; overflow-wrap: anywhere; }
 .tour-task-detail h4, .tour-task-detail p { margin: 0; }
 .tour-task-description { display: grid; gap: 5px; padding: 13px 14px; border: 1px solid rgba(24, 33, 44, 0.11); border-radius: 6px; background: rgba(255, 255, 255, 0.52); }
 .tour-task-description small { color: rgba(24, 33, 44, 0.62); font-weight: 720; }
@@ -331,7 +352,22 @@
   .tour-filter-bar > label { grid-column: 1 / -1; }
   .tour-color-filter { justify-content: center; }
   .tour-task-grid { grid-template-columns: minmax(0, 1fr); }
-  .tour-task-detail > header { grid-template-columns: minmax(0, 1fr); }
-  .tour-task-detail > header .tour-member-list { grid-column: 1 / -1; }
   .tour-guide-bubble { right: 12px; bottom: 12px; width: calc(100vw - 24px); }
+}
+
+@media (max-width: 620px) {
+  .tour-filter-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .tour-filter-bar > label { grid-column: 1; }
+  .tour-filter-disclosure {
+    display: block;
+    min-height: 40px;
+    padding-inline: 12px;
+    border: 1px solid #b7ccc9;
+    border-radius: 6px;
+    color: #184c48;
+    background: #edf6f4;
+    font-weight: 650;
+  }
+  .tour-filter-disclosure[aria-expanded="true"] { background: #184c48; color: white; }
+  .tour-filter-bar[data-expanded="false"] > :not(label, .tour-filter-disclosure) { display: none; }
 }

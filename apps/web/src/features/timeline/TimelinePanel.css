@@ -44,7 +44,7 @@
   font-weight: 700;
 }
 
-.note-edit[data-dirty="true"] textarea { border-color: #18665b; }
+.note-edit[data-dirty="true"] textarea { outline-color: #18665b; }
 
 .timeline-list {
   display: grid;
@@ -143,6 +143,8 @@
 }
 
 .note-body {
+  display: block;
+  max-width: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -161,8 +163,8 @@
 }
 
 .note-edit {
-  display: grid;
-  gap: 8px;
+  line-height: 1.45;
+  color: #1f2c39;
 }
 
 .entry-saving-copy {

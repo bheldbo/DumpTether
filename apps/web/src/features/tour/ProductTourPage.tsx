@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { isDesktopRuntime } from '../../clientRuntime';
-import { ChecklistProgress } from '../../components/ChecklistProgress';
+import { TourMembers, TourTaskCard, TourTaskDetail } from './TourTaskViews';
+import type { AddTaskTimelineEntryRequest } from '../../types';
 import { Icon } from '../../components/Icon';
 import type { Translate } from '../../localization';
 import { GuidedTourOverlay } from './GuidedTourOverlay';
@@ -10,7 +11,7 @@ import {
   type TourBoardId,
   type TourColor,
   type TourFollowUp,
-  type TourMember,
+  type TourEntry,
   type TourSurface,
   type TourTask,
 } from './tourData';
@@ -31,7 +32,7 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
   const [color, setColor] = useState<'all' | TourColor>('all');
   const [followUp, setFollowUp] = useState<'all' | Exclude<TourFollowUp, 'none'>>('all');
   const [category, setCategory] = useState('all');
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [taskPath, setTaskPath] = useState<string[]>([]);
   const [guideIndex, setGuideIndex] = useState<number | null>(() => {
     try {
       return window.localStorage.getItem(guideDismissedKey) === 'true' ? null : 0;
@@ -41,11 +42,33 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
   });
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const board = boards.find((candidate) => candidate.id === boardId) ?? boards[0];
-  const tasks = board.tasks.map((task) => ({
-    ...task,
-    entries: task.entries.map((entry) => ({ ...entry, done: checks[entry.id] ?? entry.done })),
-  }));
-  const selectedTask = tasks.find((task) => task.id === selectedTaskId) ?? null;
+  const [addedNotes, setAddedNotes] = useState<Record<string, TourEntry[]>>({});
+  const nextNoteId = useRef(0);
+  function applyEdits(task: TourTask): TourTask {
+    const notes = addedNotes[task.id] ?? [];
+    return {
+      ...task,
+      note: notes[0]?.text ?? task.note,
+      entries: [...notes, ...task.entries].map((entry) => ({ ...entry, done: checks[entry.id] ?? entry.done })),
+      subtasks: task.subtasks.map(applyEdits),
+    };
+  }
+  const tasks = board.tasks.map(applyEdits);
+  const selectedId = taskPath[taskPath.length - 1];
+  const parent = tasks.find((task) => task.subtasks.some((child) => child.id === selectedId));
+  const selectedTask = (parent?.subtasks ?? tasks).find((task) => task.id === selectedId) ?? null;
+  const addNote = async (request: AddTaskTimelineEntryRequest) => {
+    const text = request.note?.trim();
+    if (!selectedId || !text) return;
+    const entry = {
+      id: `tour-note-${++nextNoteId.current}`,
+      text,
+      author: t('tourBjarke'),
+      time: t('tourToday'),
+      done: request.isChecked ?? undefined,
+    };
+    setAddedNotes((previous) => ({ ...previous, [selectedId]: [entry, ...(previous[selectedId] ?? [])] }));
+  };
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const visibleTasks = tasks.filter((task) =>
     (normalizedSearch.length === 0 || `${task.title} ${task.note} ${task.description} ${task.category} ${task.status}`.toLocaleLowerCase().includes(normalizedSearch)) &&
@@ -65,8 +88,11 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
       setBoardId(step.boardId);
       setCategory('all');
       setSearch('');
+      setStatus('all');
+      setColor('all');
+      setFollowUp('all');
     }
-    setSelectedTaskId(step.taskId ?? null);
+    setTaskPath(step.taskId ? [step.taskId] : []);
   }, [guideIndex, guideSteps]);
 
   const dismissGuide = () => {
@@ -85,7 +111,7 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
     setColor('all');
     setFollowUp('all');
     setCategory('all');
-    setSelectedTaskId(null);
+    setTaskPath([]);
   };
 
   return (
@@ -118,14 +144,18 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
           category={category}
           color={color}
           followUp={followUp}
-          onBack={() => setSelectedTaskId(null)}
+          onAddNote={addNote}
+          onBack={() => setTaskPath((previous) => previous.slice(0, -1))}
+          backToParent={taskPath.length > 1}
+          parent={parent}
           onCategory={setCategory}
           onCheck={(id, checked) => setChecks((previous) => ({ ...previous, [id]: checked }))}
           onColor={setColor}
           onFollowUp={setFollowUp}
           onSearch={setSearch}
           onSelectBoard={selectBoard}
-          onSelectTask={setSelectedTaskId}
+          onSelectTask={(id) => setTaskPath((previous) => [...previous, id])}
+          onOpenParent={(id) => setTaskPath([id])}
           onStatus={setStatus}
           search={search}
           selectedTask={selectedTask}
@@ -150,13 +180,17 @@ export function ProductTourPage({ onClose, t }: { onClose: () => void; t: Transl
   );
 }
 
-function TourWall({ board, boards, category, color, followUp, onBack, onCategory, onCheck, onColor, onFollowUp, onSearch, onSelectBoard, onSelectTask, onStatus, search, selectedTask, status, t, visibleTasks }: {
+function TourWall({ board, boards, category, color, followUp, onAddNote, onBack, backToParent, parent, onOpenParent, onCategory, onCheck, onColor, onFollowUp, onSearch, onSelectBoard, onSelectTask, onStatus, search, selectedTask, status, t, visibleTasks }: {
   board: ReturnType<typeof buildTourBoards>[number];
   boards: ReturnType<typeof buildTourBoards>;
   category: string;
   color: 'all' | TourColor;
   followUp: 'all' | Exclude<TourFollowUp, 'none'>;
+  onAddNote: (request: AddTaskTimelineEntryRequest) => Promise<void>;
   onBack: () => void;
+  backToParent: boolean;
+  parent?: TourTask;
+  onOpenParent: (id: string) => void;
   onCategory: (category: string) => void;
   onCheck: (id: string, checked: boolean) => void;
   onColor: (color: 'all' | TourColor) => void;
@@ -171,6 +205,9 @@ function TourWall({ board, boards, category, color, followUp, onBack, onCategory
   t: Translate;
   visibleTasks: TourTask[];
 }) {
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = [status, color, followUp].filter((value) => value !== 'all').length;
   return (
     <div className="tour-workbench">
       <nav className="tour-board-switcher" aria-label={t('tourBoardsTitle')}>
@@ -182,92 +219,44 @@ function TourWall({ board, boards, category, color, followUp, onBack, onCategory
         ))}
       </nav>
       <section className="tour-wall" style={{ '--tour-board-color': board.color } as React.CSSProperties}>
-        <header className="tour-wall-header">
-          <div className="workspace-title-block">
-            <div className="tour-wall-title-copy"><p className="detail-kicker">{t('tourExampleBoard')}</p><h2>{board.name}</h2><p>{board.story}</p></div>
-            <TourMembers members={board.members} />
+        {selectedTask ? (
+          <TourTaskDetail key={selectedTask.id} task={selectedTask} boardName={board.name} backToParent={backToParent}
+            parent={parent} onBack={onBack} onOpenBoard={() => onSelectBoard(board.id)} onOpenParent={onOpenParent}
+            onOpenTask={onSelectTask} onCheck={onCheck} onAddNote={onAddNote} t={t} />
+        ) : <>
+          <header className="tour-wall-header">
+            <div className="workspace-title-block">
+              <div className="tour-wall-title-copy"><p className="detail-kicker">{t('tourExampleBoard')}</p><h2>{board.name}</h2><p>{board.story}</p></div>
+              <TourMembers members={board.members} />
+            </div>
+            <span className="tour-static-label">{t('tourInteractiveHint')}</span>
+          </header>
+          <div className="tour-category-row" aria-label={t('category')}>
+            <button aria-pressed={category === 'all'} onClick={() => onCategory('all')} type="button">{t('allProjects')}</button>
+            {board.categories.map((candidate) => <button aria-pressed={category === candidate} key={candidate} onClick={() => onCategory(category === candidate ? 'all' : candidate)} type="button"><Icon name="tag" />{candidate}</button>)}
           </div>
-          <span className="tour-static-label">{t('tourInteractiveHint')}</span>
-        </header>
-        <div className="tour-category-row" aria-label={t('category')}>
-          <button aria-pressed={category === 'all'} onClick={() => onCategory('all')} type="button">{t('allProjects')}</button>
-          {board.categories.map((candidate) => <button aria-pressed={category === candidate} key={candidate} onClick={() => onCategory(category === candidate ? 'all' : candidate)} type="button"><Icon name="tag" />{candidate}</button>)}
-        </div>
-        <div className="tour-filter-bar">
-          <label><span className="sr-only">{t('tourFilterPlaceholder')}</span><Icon name="search" /><input onChange={(event) => onSearch(event.target.value)} placeholder={t('tourFilterPlaceholder')} type="search" value={search} /></label>
-          <select aria-label={t('status')} onChange={(event) => onStatus(event.target.value)} value={status}><option value="all">{t('anyStatus')}</option>{[...new Set(board.tasks.map((task) => task.status))].map((option) => <option key={option} value={option}>{option}</option>)}</select>
-          <div className="tour-color-filter" aria-label={t('color')}>
-            <button aria-label={t('anyColor')} aria-pressed={color === 'all'} onClick={() => onColor('all')} type="button"><Icon name="filterOff" /></button>
-            {(['yellow', 'blue', 'green', 'pink'] as const).map((option) => <button aria-label={t(`tourColor${capitalize(option)}` as Parameters<Translate>[0])} aria-pressed={color === option} data-color={option} key={option} onClick={() => onColor(color === option ? 'all' : option)} type="button" />)}
+          <div className="tour-filter-bar" data-expanded={filtersOpen}>
+            <label><span className="sr-only">{t('tourFilterPlaceholder')}</span><Icon name="search" /><input onChange={(event) => onSearch(event.target.value)} placeholder={t('tourFilterPlaceholder')} type="search" value={search} /></label>
+            <button type="button" className="tour-filter-disclosure" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+              {t('filters')}{filterCount ? ` (${filterCount})` : ''}
+            </button>
+            <select aria-label={t('status')} onChange={(event) => onStatus(event.target.value)} value={status}><option value="all">{t('anyStatus')}</option>{[...new Set(board.tasks.map((task) => task.status))].map((option) => <option key={option} value={option}>{option}</option>)}</select>
+            <div className="tour-color-filter" aria-label={t('color')}>
+              <button aria-label={t('anyColor')} aria-pressed={color === 'all'} onClick={() => onColor('all')} type="button"><Icon name="filterOff" /></button>
+              {(['yellow', 'blue', 'green', 'pink'] as const).map((option) => <button aria-label={t(`tourColor${capitalize(option)}` as Parameters<Translate>[0])} aria-pressed={color === option} data-color={option} key={option} onClick={() => onColor(color === option ? 'all' : option)} type="button" />)}
+            </div>
+            <select aria-label={t('followUp')} onChange={(event) => onFollowUp(event.target.value as typeof followUp)} value={followUp}><option value="all">{t('anyFollowUp')}</option><option value="soon">{t('tourDueSoon')}</option><option value="overdue">{t('tourOverdue')}</option></select>
           </div>
-          <select aria-label={t('followUp')} onChange={(event) => onFollowUp(event.target.value as typeof followUp)} value={followUp}><option value="all">{t('anyFollowUp')}</option><option value="soon">{t('tourDueSoon')}</option><option value="overdue">{t('tourOverdue')}</option></select>
-        </div>
-        {selectedTask ? <TourTaskDetail boardName={board.name} onBack={onBack} onCheck={onCheck} task={selectedTask} t={t} /> : (
           <div className="tour-task-grid">
-            {visibleTasks.map((task) => <TourTaskCard key={task.id} onOpen={() => onSelectTask(task.id)} task={task} t={t} />)}
+            {visibleTasks.map((task) => (
+              <TourTaskCard key={task.id} task={task} t={t} onOpen={onSelectTask} expanded={Boolean(expandedCards[task.id])}
+                onToggle={() => setExpandedCards((previous) => ({ ...previous, [task.id]: !previous[task.id] }))} />
+            ))}
             {visibleTasks.length === 0 ? <p className="tour-empty-state">{t('tourNoResults')}</p> : null}
           </div>
-        )}
+        </>}
       </section>
     </div>
-  );
-}
-
-function tourProgress(task: TourTask) {
-  return {
-    checkedCount: task.entries.filter((entry) => entry.done).length,
-    checkboxCount: task.entries.filter((entry) => entry.done !== undefined).length,
-  };
-}
-
-function TourTaskCard({ onOpen, task, t }: { onOpen: () => void; task: TourTask; t: Translate }) {
-  return (
-    <button className="tour-task-card" data-color={task.color} onClick={onOpen} type="button">
-      <span className="tour-task-topline"><strong>{task.title}</strong><span className="tour-task-indicators">{task.members.length > 1 ? <small className="note-count" title={`${t('sharing')}: ${task.members.map((member) => member.name).join(', ')}`}><Icon name="users" />{task.members.length}</small> : null}<small>{task.updated}</small></span></span>
-      <span className="tour-task-note">{task.note}</span>
-      <ChecklistProgress counts={tourProgress(task)} t={t} />
-      <span className="tour-task-meta"><span><Icon name="status" />{task.status}</span><span><Icon name="tag" />{task.category}</span>{task.followUp !== 'none' ? <span data-overdue={task.followUp === 'overdue'}><Icon name="calendarX" />{task.followUpLabel}</span> : null}</span>
-      <span className="tour-task-open">{t('tourOpenTask')} <Icon name="back" /></span>
-    </button>
-  );
-}
-
-function TourTaskDetail({ boardName, onBack, onCheck, task, t }: {
-  boardName: string;
-  onBack: () => void;
-  onCheck: (id: string, checked: boolean) => void;
-  task: TourTask;
-  t: Translate;
-}) {
-  return (
-    <section className="tour-task-detail" data-color={task.color}>
-      <header>
-        <button onClick={onBack} title={t('backToWall')} type="button">
-          <Icon name="back" />
-          <span><span className="detail-kicker">{boardName}</span><strong>{task.title}</strong></span>
-        </button>
-        <TourMembers members={task.members} />
-      </header>
-      <div className="tour-task-description"><small>{t('tourDescriptionLabel')}</small><p>{task.description}</p></div>
-      <div className="tour-task-detail-fields"><span><small>{t('status')}</small><strong>{task.status}</strong></span><span><small>{t('category')}</small><strong>{task.category}</strong></span><span><small>{t('followUp')}</small><strong>{task.followUpLabel || t('noFollowUp')}</strong></span></div>
-      <div className="tour-task-detail-notes">
-        <header><h4>{t('notes')}</h4><ChecklistProgress counts={tourProgress(task)} t={t} /></header>
-        {task.entries.map((entry) => (
-          <div className="tour-entry-row" key={entry.id}>
-            {entry.done !== undefined && (
-              <input
-                aria-label={entry.text}
-                checked={entry.done}
-                className="tour-entry-check"
-                onChange={(event) => onCheck(entry.id, event.target.checked)}
-                type="checkbox"
-              />
-            )}
-            <span><strong>{entry.text}</strong><small>{entry.author} · {entry.time}</small></span>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -277,10 +266,6 @@ function TourSettings({ t }: { t: Translate }) {
 
 function TourAccount({ t }: { t: Translate }) {
   return <section className="tour-example-panel"><header><Icon name="user" /><div><p className="detail-kicker">{t('tourNavAccount')}</p><h2>{t('tourAccountTitle')}</h2><p>{t('tourAccountIntro')}</p></div></header><div className="tour-account-status"><span className="tour-local-dot" /> <div><strong>{t('tourLocalFirst')}</strong><p>{t('tourLocalFirstHelp')}</p></div></div><div className="tour-account-status"><Icon name="cloud" /><div><strong>{t('tourCloudOptional')}</strong><p>{t('tourCloudOptionalHelp')}</p></div></div><div className="tour-account-status"><Icon name="users" /><div><strong>{t('tourSharingTitle')}</strong><p>{t('tourSharingHelp')}</p></div></div></section>;
-}
-
-function TourMembers({ members }: { members: TourMember[] }) {
-  return <span className="member-chip-strip tour-member-list">{members.map((member) => <span className={`member-chip ${member.id === 'bjarke' ? 'member-chip-owner' : ''}`} key={member.id} title={`${member.name} · ${member.role}`}><Icon name={member.kind === 'group' ? 'users' : member.id === 'bjarke' ? 'crown' : 'user'} />{member.name}</span>)}</span>;
 }
 
 function TourNavButton({ active, icon, label, onClick }: { active: boolean; icon: 'list' | 'settings' | 'user'; label: string; onClick: () => void }) {

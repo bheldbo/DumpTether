@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { InlineTextEditor } from '../../components/InlineTextEditor';
 import { ColorPickerPopover } from '../../components/ColorPickerPopover';
 import { Icon } from '../../components/Icon';
 import { ModalFrame } from '../../components/ModalFrame';
@@ -88,6 +89,7 @@ export function WorkspaceHeader({
   t,
   workspace,
 }: WorkspaceHeaderProps) {
+  const cancelName = useRef(false);
   const [workspaceNameIsEditing, setWorkspaceNameIsEditing] = useState(false);
   const [workspaceName, setWorkspaceName] = useState(workspace?.name ?? '');
   const [workspaceColor, setWorkspaceColor] = useState(workspace?.color ?? '');
@@ -202,35 +204,29 @@ export function WorkspaceHeader({
         <div className="workspace-title-block">
           <div className="workspace-title-row">
             {workspaceNameIsEditing ? (
-              <form
-                className="inline-heading-editor inline-heading-editor-name"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveWorkspaceName();
+              <InlineTextEditor
+                singleLine
+                aria-label={t('editBoard')}
+                autoFocus
+                className="inline-heading-input"
+                onBlur={() => { if (!cancelName.current) void saveWorkspaceName(); }}
+                onChange={(event) => setWorkspaceName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    cancelName.current = true;
+                    cancelWorkspaceEditing();
+                  }
                 }}
-              >
-                <input
-                  aria-label={t('editBoard')}
-                  autoFocus
-                  className="inline-heading-input"
-                  onBlur={() => void saveWorkspaceName()}
-                  onChange={(event) => setWorkspaceName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      cancelWorkspaceEditing();
-                    }
-                  }}
-                  required
-                  type="text"
-                  value={workspaceName}
-                />
-              </form>
+                required
+                value={workspaceName}
+              />
             ) : (
               <>
                 {canManageWorkspaceMetadata ? (
                   <button
                     className="heading-edit-trigger"
-                    onClick={() => setWorkspaceNameIsEditing(true)}
+                    onClick={() => { cancelName.current = false; setWorkspaceNameIsEditing(true); }}
                     title={t('editBoard')}
                     type="button"
                   >

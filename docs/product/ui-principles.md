@@ -30,6 +30,7 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - After adding a note, the note box clears and keeps focus.
 - Default note rendering should show date/time and content.
 - Avoid noisy labels such as `Note created`, `Timeline entry created`, and `Field changed` in the default note view.
+- Match inline editors to the displayed text's size, line wrapping and position. Opening or canceling an edit should leave neighboring content in place. Grow with the text, preserve visible drafts and let Escape cancel without saving. Keep the note composer separate from inline editing.
 - Existing notes can be edited or deleted with small inline controls.
 - Deleting a note should use a small inline confirmation or an undo pattern.
 

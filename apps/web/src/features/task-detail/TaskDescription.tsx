@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InlineTextEditor } from '../../components/InlineTextEditor';
 import type { Translate } from '../../localization';
 
 export function TaskDescription({ description, readOnly, onSave, onDirty, t }: {
@@ -25,6 +26,7 @@ export function TaskDescription({ description, readOnly, onSave, onDirty, t }: {
     );
   }
 
+  const dirty = draft !== (description ?? '');
   return (
     <form className="description-editor" onSubmit={async (event) => {
       event.preventDefault();
@@ -39,10 +41,10 @@ export function TaskDescription({ description, readOnly, onSave, onDirty, t }: {
         setSaving(false);
       }
     }}>
-      <textarea
+      <InlineTextEditor
         autoFocus
         aria-label={t('taskDescription')}
-        rows={3}
+        onBlur={() => { if (!dirty) close(); }}
         value={draft}
         disabled={saving}
         onChange={(event) => {
@@ -58,8 +60,12 @@ export function TaskDescription({ description, readOnly, onSave, onDirty, t }: {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit();
         }}
       />
-      <button type="submit" disabled={saving}>{t('save')}</button>
-      <button type="button" disabled={saving} onClick={close}>{t('cancel')}</button>
+      {dirty && (
+        <div>
+          <button type="submit" disabled={saving}>{t('save')}</button>
+          <button type="button" disabled={saving} onClick={close}>{t('cancel')}</button>
+        </div>
+      )}
     </form>
   );
 }
