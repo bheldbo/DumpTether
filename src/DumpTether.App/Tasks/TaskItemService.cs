@@ -129,8 +129,14 @@ internal sealed class TaskItemService : ITaskItemService
                     includeDeleted: true,
                     cancellationToken);
 
-                return await MapCurrentDetailAsync(existingTaskItem, existingTemplate, cancellationToken);
+                return await MapCurrentDetailAsync(
+                    existingTaskItem, existingTemplate, cancellationToken, parentTaskItem?.ArchivedAt);
             }
+        }
+
+        if (parentTaskItem is not null)
+        {
+            EnsureActive(parentTaskItem);
         }
 
         await EnsureTaskQuotaAsync(context.WorkspaceId, cancellationToken);
@@ -305,6 +311,7 @@ internal sealed class TaskItemService : ITaskItemService
             return null;
         }
 
+        EnsureActive(parent);
         var now = _clock.UtcNow;
         parent.RecordSubtaskDeleted(subtask, now);
         var deleted = await _taskItemRepository.DeleteSubtaskAsync(
@@ -481,22 +488,32 @@ internal sealed class TaskItemService : ITaskItemService
             trackChanges: true,
             cancellationToken);
 
-        if (taskItem is null ||
-            !await CanReadTaskAsync(context, currentSession, taskItem, cancellationToken))
+        if (taskItem is null)
         {
             return null;
         }
 
-        taskItem.MarkViewed(_clock.UtcNow);
-        await _taskItemRepository.SaveChangesAsync(cancellationToken);
+        var root = await GetRootAsync(taskItem, cancellationToken);
+        if (root is null || !CanReadTask(context, currentSession, root))
+        {
+            return null;
+        }
+
+        if (taskItem.ArchivedAt is null && root.ArchivedAt is null)
+        {
+            taskItem.MarkViewed(_clock.UtcNow);
+            await _taskItemRepository.SaveChangesAsync(cancellationToken);
+        }
 
         var taskTemplate = await ResolveTaskTemplateForDetailAsync(
             taskItem,
             includeDeleted: true,
             cancellationToken);
 
-        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
+        return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken,
+            taskItem.ParentTaskItemId.HasValue ? root.ArchivedAt : null);
     }
+
     public async Task<TaskItemDetailResponse?> UpdateAsync(
         Guid id,
         UpdateTaskItemRequest request,
@@ -504,21 +521,8 @@ internal sealed class TaskItemService : ITaskItemService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var context = await _developmentWorkspaceProvider.GetCurrentAsync(cancellationToken);
-        var currentSession = await _currentUserSessionProvider.GetCurrentAsync(cancellationToken);
-        var taskItem = await _taskItemRepository.GetByIdAsync(
-            id,
-            context.WorkspaceId,
-            projectId: null,
-            trackChanges: true,
-            cancellationToken);
-
+        var taskItem = await GetTaskItemForUpdateAsync(id, cancellationToken);
         if (taskItem is null)
-        {
-            return null;
-        }
-
-        if (!await CanEditTaskAsync(context, currentSession, taskItem, cancellationToken))
         {
             return null;
         }
@@ -533,7 +537,7 @@ internal sealed class TaskItemService : ITaskItemService
         if (request.ProjectId.HasValue)
         {
             project = await ResolveProjectAsync(
-                context.WorkspaceId,
+                taskItem.WorkspaceId,
                 request.ProjectId,
                 cancellationToken);
             taskItem.AssignProject(project?.Id);
@@ -587,8 +591,7 @@ internal sealed class TaskItemService : ITaskItemService
             LiveUpdateEvents.TaskUpdated,
             taskItem,
             now,
-            cancellationToken,
-            currentSession);
+            cancellationToken);
 
         return await MapCurrentDetailAsync(taskItem, taskTemplate, cancellationToken);
     }
@@ -1024,7 +1027,7 @@ internal sealed class TaskItemService : ITaskItemService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var taskItem = await GetTaskItemForUpdateAsync(id, cancellationToken);
+        var taskItem = await GetTaskItemForUpdateAsync(id, cancellationToken, reopening: true);
 
         if (taskItem is null)
         {
@@ -1068,9 +1071,9 @@ internal sealed class TaskItemService : ITaskItemService
             throw new ValidationException("One or more selected tasks were not found.");
         }
 
-        if (taskItems.Any(taskItem => taskItem.ArchivedAt is null))
+        if (taskItems.Any(taskItem => taskItem.ParentTaskItemId.HasValue || taskItem.ArchivedAt is null))
         {
-            throw new ValidationException("Only archived tasks can be unarchived.");
+            throw new ValidationException("Only archived parent tasks can be unarchived.");
         }
 
         var now = _clock.UtcNow;
@@ -1120,13 +1123,14 @@ internal sealed class TaskItemService : ITaskItemService
             throw new ValidationException("One or more selected tasks were not found.");
         }
 
-        var selectedParentIds = explicitlySelectedTaskItems
-            .Where(taskItem => taskItem.ParentTaskItemId is null)
-            .Select(taskItem => taskItem.Id)
-            .ToArray();
+        if (explicitlySelectedTaskItems.Any(taskItem => taskItem.ParentTaskItemId.HasValue))
+        {
+            throw new ValidationException("Restore the parent task before managing its subtasks.");
+        }
+
         var childTaskItems = await _taskItemRepository.ListChildrenByParentIdsAsync(
             context.WorkspaceId,
-            selectedParentIds,
+            taskIds,
             trackChanges: false,
             cancellationToken);
         var taskItems = explicitlySelectedTaskItems
@@ -1137,7 +1141,7 @@ internal sealed class TaskItemService : ITaskItemService
         if (taskItems.Any(taskItem => taskItem.ArchivedAt is null))
         {
             throw new ValidationException(
-                "Archive the task and all of its subtasks before permanently deleting it.");
+                "Only archived tasks can be permanently deleted. Restore the parent task to manage any active subtasks first.");
         }
 
         var deletedCount = await _taskItemRepository.DeleteArchivedAsync(
@@ -1191,6 +1195,7 @@ internal sealed class TaskItemService : ITaskItemService
             return null;
         }
 
+        EnsureActive(taskItem);
         var targetUser = await _authRepository.GetUserByNormalizedEmailAsync(
             AppUser.NormalizeEmail(request.Email),
             trackChanges: false,
@@ -1279,6 +1284,11 @@ internal sealed class TaskItemService : ITaskItemService
             throw new ValidationException("Subtasks cannot be shared directly. Share the parent task or board instead.");
         }
 
+        foreach (var taskItem in taskItems)
+        {
+            EnsureActive(taskItem);
+        }
+
         var normalizedEmail = AppUser.NormalizeEmail(request.Email);
         var targetUser = await _authRepository.GetUserByNormalizedEmailAsync(
             normalizedEmail,
@@ -1365,7 +1375,7 @@ internal sealed class TaskItemService : ITaskItemService
                 continue;
             }
 
-            if (!share.IsUsable(now) ||
+            if (taskItem.ArchivedAt.HasValue || !share.IsUsable(now) ||
                 !string.Equals(share.NormalizedEmail, normalizedEmail, StringComparison.Ordinal))
             {
                 throw new ValidationException("Share link is invalid or expired.");
@@ -1461,6 +1471,7 @@ internal sealed class TaskItemService : ITaskItemService
             return null;
         }
 
+        EnsureActive(taskItem);
         taskItem.ChangeShareRole(shareId, request.Role, _clock.UtcNow);
         await _taskItemRepository.SaveChangesAsync(cancellationToken);
         await PublishTaskEventAsync(
@@ -1654,7 +1665,8 @@ internal sealed class TaskItemService : ITaskItemService
 
     private async Task<TaskItem?> GetTaskItemForUpdateAsync(
         Guid id,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool reopening = false)
     {
         var context = await _developmentWorkspaceProvider.GetCurrentAsync(cancellationToken);
         var currentSession = await _currentUserSessionProvider.GetCurrentAsync(cancellationToken);
@@ -1665,10 +1677,48 @@ internal sealed class TaskItemService : ITaskItemService
             trackChanges: true,
             cancellationToken);
 
-        return taskItem is not null &&
-            await CanEditTaskAsync(context, currentSession, taskItem, cancellationToken)
-            ? taskItem
-            : null;
+        if (taskItem is null)
+        {
+            return null;
+        }
+
+        var root = await GetRootAsync(taskItem, cancellationToken);
+        if (root is null || !CanEditTask(context, currentSession, root))
+        {
+            return null;
+        }
+
+        if (reopening && taskItem.ParentTaskItemId.HasValue)
+        {
+            throw new ValidationException("Restore the parent task instead of the subtask.");
+        }
+
+        if (!reopening)
+        {
+            EnsureActive(root);
+            if (taskItem.ParentTaskItemId.HasValue)
+            {
+                EnsureActive(taskItem);
+            }
+        }
+
+        return taskItem;
+    }
+
+    private async Task<TaskItem?> GetRootAsync(TaskItem taskItem, CancellationToken cancellationToken)
+    {
+        return taskItem.ParentTaskItemId is Guid parentId
+            ? await _taskItemRepository.GetByIdAsync(
+                parentId, taskItem.WorkspaceId, projectId: null, trackChanges: false, cancellationToken)
+            : taskItem;
+    }
+
+    private static void EnsureActive(TaskItem taskItem)
+    {
+        if (taskItem.ArchivedAt.HasValue)
+        {
+            throw new ValidationException("Restore the archived task before changing it or its subtasks.");
+        }
     }
 
     private async Task<TaskItem?> GetTaskItemForShareManagementAsync(
@@ -1770,12 +1820,7 @@ internal sealed class TaskItemService : ITaskItemService
             return CanReadTask(context, currentSession, taskItem);
         }
 
-        var parent = await _taskItemRepository.GetByIdAsync(
-            taskItem.ParentTaskItemId.Value,
-            context.WorkspaceId,
-            projectId: null,
-            trackChanges: false,
-            cancellationToken);
+        var parent = await GetRootAsync(taskItem, cancellationToken);
         return parent is not null && CanReadTask(context, currentSession, parent);
     }
 
@@ -1791,12 +1836,7 @@ internal sealed class TaskItemService : ITaskItemService
             return CanEditTask(context, currentSession, taskItem);
         }
 
-        var parent = await _taskItemRepository.GetByIdAsync(
-            taskItem.ParentTaskItemId.Value,
-            context.WorkspaceId,
-            projectId: null,
-            trackChanges: false,
-            cancellationToken);
+        var parent = await GetRootAsync(taskItem, cancellationToken);
         return parent is not null && CanEditTask(context, currentSession, parent);
     }
 
@@ -2525,7 +2565,8 @@ internal sealed class TaskItemService : ITaskItemService
     private async Task<TaskItemDetailResponse> MapCurrentDetailAsync(
         TaskItem taskItem,
         TaskTemplate? template,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTimeOffset? parentArchivedAt = null)
     {
         // Direct children inherit access from the already-authorized root.
         var previews = taskItem.ParentTaskItemId.HasValue
@@ -2533,7 +2574,10 @@ internal sealed class TaskItemService : ITaskItemService
             : MapSubtaskPreviews(await _taskItemRepository.ListChildrenByParentIdsAsync(
                 taskItem.WorkspaceId, [taskItem.Id], trackChanges: false, cancellationToken));
         var syncState = await GetTaskSyncStateAsync(taskItem.WorkspaceId, taskItem.Id, cancellationToken);
-        return MapDetail(taskItem, template, syncState, previews.Count, previews);
+        return MapDetail(taskItem, template, syncState, previews.Count, previews) with
+        {
+            ParentArchivedAt = parentArchivedAt
+        };
     }
 
     private static TaskItemDetailResponse MapDetail(

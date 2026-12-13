@@ -30,7 +30,8 @@ import {
 } from '../../taskUtils';
 import { TimelinePanel } from '../timeline/TimelinePanel';
 import { SubtaskWall } from './subtasks/SubtaskWall';
-import { DeleteSubtaskDialog } from './TaskDialogs';
+import './ArchiveNotice.css';
+import { DeleteSubtaskDialog, ReopenDialog } from './TaskDialogs';
 import { TaskShareStrip } from '../sharing/ShareDialog';
 import { CategoryMultiSelect } from './CategoryMultiSelect';
 import type {
@@ -45,6 +46,7 @@ import type {
 } from '../../types';
 
 interface TaskDetailProps extends NoteActions {
+  archivedAt: string | null | undefined;
   readOnly: boolean;
   canCreateSubtasks: boolean;
   canManageSharing: boolean;
@@ -86,6 +88,7 @@ interface TaskDetailProps extends NoteActions {
 }
 
 export function TaskDetail({
+  archivedAt,
   readOnly,
   canCreateSubtasks,
   canManageSharing,
@@ -120,7 +123,9 @@ export function TaskDetail({
   taskItem,
 }: TaskDetailProps) {
   const closeLabel = taskItem.parentTaskItemId ? t('back') : t('backToWall');
-  const [reopenNote, setReopenNote] = useState('');
+  const locked = readOnly || Boolean(archivedAt);
+  const canReopen = archivedAt && !readOnly && !taskItem.parentTaskItemId;
+  const [reopenDialogIsOpen, setReopenDialogIsOpen] = useState(false);
   const [deleteDialogIsOpen, setDeleteDialogIsOpen] = useState(false);
   const [subtasks, setSubtasks] = useState<TaskItemSummaryResponse[]>([]);
   const [subtasksAreLoading, setSubtasksAreLoading] = useState(true);
@@ -194,7 +199,7 @@ export function TaskDetail({
           <strong aria-current="page">{taskItem.title}</strong>
         </nav>
         <TaskHeaderEditor
-          readOnly={readOnly || Boolean(taskItem.archivedAt)}
+          readOnly={locked}
           onUpdateTaskItem={onUpdateTaskItem}
           projects={projects}
           statusOptions={statusOptions}
@@ -205,7 +210,7 @@ export function TaskDetail({
           <div className="task-context">
             <TaskDescription
               description={taskItem.description}
-              readOnly={readOnly || Boolean(taskItem.archivedAt)}
+              readOnly={locked}
               onSave={(description) => onUpdateTaskItem({ description })}
               onDirty={(value) => {
                 dirty.current.description = value;
@@ -226,7 +231,7 @@ export function TaskDetail({
             syncState={taskItem.syncState}
             t={t}
           />
-          {!readOnly && !taskItem.archivedAt ? (
+          {!locked ? (
             <ColorPickerPopover
               color={taskItem.color ?? ''}
               colorOptions={colorOptions}
@@ -236,7 +241,7 @@ export function TaskDetail({
               t={t}
             />
           ) : null}
-          {readOnly ? null : taskItem.parentTaskItemId ? (
+          {locked ? null : taskItem.parentTaskItemId ? (
             canDeleteSubtask ? (
               <button
                 className="danger-action"
@@ -249,23 +254,6 @@ export function TaskDetail({
                 <span>{t('deleteSubtask')}</span>
               </button>
             ) : null
-          ) : taskItem.archivedAt ? (
-            <form
-              className="reopen-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void onReopen(reopenNote.trim() || undefined);
-              }}
-            >
-              <input
-                aria-label={t('unarchiveNote')}
-                onChange={(event) => setReopenNote(event.target.value)}
-                placeholder={t('unarchiveNote')}
-                type="text"
-                value={reopenNote}
-              />
-              <button type="submit">{t('reopenTask')}</button>
-            </form>
           ) : (
             <button
               className="secondary-action"
@@ -281,9 +269,9 @@ export function TaskDetail({
         </div>
         <div className="task-dates">
           <span>{t('created')} {formatFullDate(taskItem.createdAt)}</span>
-          <span>{t('lastUpdated')} {formatRelativeDate(taskItem.lastTouchedAt)}</span>
+          <span>{t('lastUpdated')} {archivedAt ? formatFullDate(taskItem.lastTouchedAt) : formatRelativeDate(taskItem.lastTouchedAt)}</span>
         </div>
-        {canManageSharing ? (
+        {canManageSharing && (!archivedAt || taskItem.shares.some((share) => !share.revokedAt)) ? (
           <div className="task-detail-share-corner">
             <TaskShareStrip
               onCreateTaskShareLink={onCreateTaskShareLink}
@@ -294,13 +282,30 @@ export function TaskDetail({
             />
           </div>
         ) : null}
+        {archivedAt && (
+          <aside className="archive-notice" aria-label={t('archivedTask')}>
+            <div>
+              <strong><Icon name="archive" /> {t('archivedOn')} <time dateTime={archivedAt}>{formatFullDate(archivedAt)}</time></strong>
+              <p>{t(taskItem.parentTaskItemId ? 'archivedSubtaskHelp' : 'archivedTaskHelp')}</p>
+            </div>
+            {taskItem.parentTaskItemId ? (
+              <button type="button" onClick={() => void onOpenParent()}>
+                <Icon name="back" /> {t('backToParent')}
+              </button>
+            ) : canReopen ? (
+              <button type="button" onClick={() => setReopenDialogIsOpen(true)}>
+                <Icon name="undo" /> {t('reopenTask')}
+              </button>
+            ) : null}
+          </aside>
+        )}
       </header>
 
       {!taskItem.parentTaskItemId ? (
         <SubtaskWall
           t={t}
           accentColor={taskItem.color}
-          canCreate={canCreateSubtasks && !readOnly && !taskItem.archivedAt}
+          canCreate={canCreateSubtasks && !locked}
           error={subtaskError}
           isLoading={subtasksAreLoading}
           onCreate={async (requestBody) => {
@@ -322,7 +327,7 @@ export function TaskDetail({
             retryLabel: t('retrySync'),
             formatNoteCount: (count) => `${count} ${t(count === 1 ? 'note' : 'noteCount')}`,
             formatSubtaskCount: (count) => `${count} ${t('subtaskCount')}`,
-            formatUpdatedAt: formatRelativeDate,
+            formatUpdatedAt: archivedAt ? formatFullDate : formatRelativeDate,
           }}
           subtasks={subtasks}
         />
@@ -332,7 +337,19 @@ export function TaskDetail({
         <FieldValueList fields={legacyFields} fieldValues={taskItem.fieldValues} />
       )}
 
-      {deleteDialogIsOpen ? (
+      {canReopen && reopenDialogIsOpen && (
+        <ReopenDialog
+          singleTask
+          onClose={() => setReopenDialogIsOpen(false)}
+          onReopen={async (note) => {
+            await onReopen(note);
+            setReopenDialogIsOpen(false);
+          }}
+          taskTitle={taskItem.title}
+          t={t}
+        />
+      )}
+      {!locked && canDeleteSubtask && deleteDialogIsOpen ? (
         <DeleteSubtaskDialog
           onClose={() => setDeleteDialogIsOpen(false)}
           onDelete={async () => {
@@ -345,7 +362,7 @@ export function TaskDetail({
       ) : null}
       <TimelinePanel
         task={taskItem}
-        readOnly={readOnly || Boolean(taskItem.archivedAt)}
+        readOnly={locked}
         onAddTimelineEntry={onAddTimelineEntry}
         onDirtyChange={reportNotes}
         onQueueDeleteTimelineEntry={onQueueDeleteTimelineEntry}
@@ -433,7 +450,7 @@ function TaskHeaderEditor({
     projectId: string | null;
     followUpDate: string;
   }> = {}, options: { field?: typeof editingField; keepEditing?: boolean } = {}) => {
-    if (taskItem.archivedAt) {
+    if (readOnly) {
       return;
     }
 
@@ -504,7 +521,6 @@ function TaskHeaderEditor({
     return (
       <div className="task-header-editor">
         {taskItem.parentTaskItemId && <span className="subtask-kicker">{t('subtask')}</span>}
-        {taskItem.archivedAt && <p className="detail-kicker">{t('archivedTask')}</p>}
         <h2>{taskItem.title}</h2>
         {children}
         <div className="task-header-fields">

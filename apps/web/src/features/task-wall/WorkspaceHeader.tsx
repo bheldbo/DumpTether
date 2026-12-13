@@ -1,5 +1,5 @@
 import './WorkspaceHeader.css';
-import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { InlineTextEditor } from '../../components/InlineTextEditor';
 import { ColorPickerPopover } from '../../components/ColorPickerPopover';
 import { Icon } from '../../components/Icon';
@@ -16,6 +16,7 @@ import {
   isOwnerRole,
 } from '../../appUtils';
 import { type Translate } from '../../localization';
+import { colorChoices, mergeColorOptions } from '../../taskUtils';
 import type {
   CreateWorkspaceInvitationRequest,
   ProjectResponse,
@@ -92,12 +93,8 @@ export function WorkspaceHeader({
   const [workspaceNameIsEditing, setWorkspaceNameIsEditing] = useState(false);
   const [workspaceName, setWorkspaceName] = useState(workspace?.name ?? '');
   const [workspaceColor, setWorkspaceColor] = useState(workspace?.color ?? '');
-  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
-  const [projectName, setProjectName] = useState('');
-  const [projectColor, setProjectColor] = useState('');
-  const [newProjectIsOpen, setNewProjectIsOpen] = useState(false);
-  const [newProjectName, setNewProjectName] = useState('');
-  const [newProjectColor, setNewProjectColor] = useState('');
+  const [categoryDraft, setCategoryDraft] = useState<{ id: string | null; name: string; color: string } | null>(null);
+  const paletteId = useId();
   const [projectIsSubmitting, setProjectIsSubmitting] = useState(false);
   const [inviteIsOpen, setInviteIsOpen] = useState(false);
   const [focusedMemberId, setFocusedMemberId] = useState<string | null>(null);
@@ -114,34 +111,17 @@ export function WorkspaceHeader({
   }, [workspace?.id, workspace?.name, workspace?.color]);
 
   useEffect(() => {
+    setCategoryDraft(null);
+    setPendingDeleteProject(null);
+  }, [workspace?.id]);
+
+  useEffect(() => {
     if (!canManageWorkspaceMetadata) {
       setWorkspaceNameIsEditing(false);
-      setEditingProjectId(null);
-      setNewProjectIsOpen(false);
+      setCategoryDraft(null);
       setPendingDeleteProject(null);
     }
   }, [canManageWorkspaceMetadata]);
-
-  const startProjectEditing = (project: ProjectResponse) => {
-    setEditingProjectId(project.id);
-    setProjectName(project.name);
-    setProjectColor(project.color ?? '');
-    setPendingDeleteProject(null);
-  };
-
-  const cancelProjectEditing = () => {
-    setEditingProjectId(null);
-    setProjectName('');
-    setProjectColor('');
-    setPendingDeleteProject(null);
-  };
-
-  const cancelCategoryEditor = () => {
-    cancelProjectEditing();
-    setNewProjectIsOpen(false);
-    setNewProjectName('');
-    setNewProjectColor('');
-  };
 
   const cancelWorkspaceEditing = () => {
     setWorkspaceNameIsEditing(false);
@@ -167,35 +147,21 @@ export function WorkspaceHeader({
     setWorkspaceNameIsEditing(false);
   };
 
-  const saveProject = async (event: FormEvent<HTMLFormElement>) => {
+  const saveCategory = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
-    const trimmedName = projectName.trim();
-    if (!editingProjectId || !trimmedName) {
-      return;
-    }
-
-    await onUpdateProject(editingProjectId, {
-      name: trimmedName,
-      color: projectColor.trim() || null,
-    });
-    cancelProjectEditing();
-  };
-
-  const createProjectFromInlineForm = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const trimmedName = newProjectName.trim();
-    if (!trimmedName) {
-      return;
-    }
+    const name = categoryDraft?.name.trim();
+    if (!categoryDraft || !name || projectIsSubmitting) return;
 
     setProjectIsSubmitting(true);
     try {
-      await onCreateProject(trimmedName, newProjectColor);
-      setNewProjectName('');
-      setNewProjectColor('');
-      setNewProjectIsOpen(false);
+      if (categoryDraft.id) {
+        await onUpdateProject(categoryDraft.id, { name, color: categoryDraft.color || null });
+      } else {
+        await onCreateProject(name, categoryDraft.color || null);
+      }
+      setCategoryDraft(null);
+    } catch {
+      // The parent displays the error toast. Keep the draft available for retry.
     } finally {
       setProjectIsSubmitting(false);
     }
@@ -346,12 +312,13 @@ export function WorkspaceHeader({
               {canManageWorkspaceMetadata && (
                 <button
                   className="tiny-icon-button project-tag-edit"
-                  aria-expanded={editingProjectId === project.id}
+                  aria-expanded={categoryDraft?.id === project.id}
+                  disabled={projectIsSubmitting}
                   aria-label={`${t('editProject')} · ${project.name}`}
                   onClick={() => {
-                    setNewProjectIsOpen(false);
-                    if (editingProjectId === project.id) cancelProjectEditing();
-                    else startProjectEditing(project);
+                    setCategoryDraft(categoryDraft?.id === project.id ? null : {
+                      id: project.id, name: project.name, color: project.color ?? '',
+                    });
                   }}
                   title={t('editProject')}
                   type="button"
@@ -364,11 +331,9 @@ export function WorkspaceHeader({
           {canManageWorkspaceMetadata && (
             <button
               className="project-tag project-tag-add"
-              aria-expanded={newProjectIsOpen}
-              onClick={() => {
-                cancelProjectEditing();
-                setNewProjectIsOpen(!newProjectIsOpen);
-              }}
+              aria-expanded={categoryDraft?.id === null}
+              disabled={projectIsSubmitting}
+              onClick={() => setCategoryDraft(categoryDraft?.id === null ? null : { id: null, name: '', color: '' })}
               type="button"
             >
               <Icon name="plus" />
@@ -390,52 +355,72 @@ export function WorkspaceHeader({
             </button>
           </div>
         ) : null}
-        {canManageWorkspaceMetadata && (editingProjectId || newProjectIsOpen) && (
+        {canManageWorkspaceMetadata && categoryDraft && (
           <form
             className="project-tag-editor"
-            key={editingProjectId || 'create-category'}
-            onSubmit={(event) => void (editingProjectId ? saveProject(event) : createProjectFromInlineForm(event))}
+            key={categoryDraft.id ?? 'create-category'}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !projectIsSubmitting) {
+                event.stopPropagation();
+                setCategoryDraft(null);
+              }
+            }}
+            onSubmit={(event) => void saveCategory(event)}
           >
             <input
-              aria-label={t(editingProjectId ? 'editProject' : 'newProjectTag')}
+              aria-label={t(categoryDraft.id ? 'editProject' : 'newProjectTag')}
               autoFocus
-              onChange={(event) => (editingProjectId ? setProjectName : setNewProjectName)(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') cancelCategoryEditor();
-              }}
-              placeholder={t(editingProjectId ? 'editProject' : 'newProjectTag')}
+              className="category-name-input"
+              disabled={projectIsSubmitting}
+              onChange={(event) => setCategoryDraft({ ...categoryDraft, name: event.target.value })}
+              placeholder={t('newProjectTag')}
               required
               type="text"
-              value={editingProjectId ? projectName : newProjectName}
+              value={categoryDraft.name}
             />
-            <ColorPickerPopover
-              color={editingProjectId ? projectColor : newProjectColor}
-              colorOptions={colorOptions}
-              label={t('color')}
-              onChange={editingProjectId ? setProjectColor : setNewProjectColor}
-              t={t}
-            />
-            <button
-              className="tiny-icon-button"
-              disabled={!(editingProjectId ? projectName : newProjectName).trim() || projectIsSubmitting}
-              title={t('saved')}
-              type="submit"
-            >
-              <Icon name="check" />
-            </button>
-            <button className="tiny-icon-button" onClick={cancelCategoryEditor} title={t('cancel')} type="button">
-              <Icon name="close" />
-            </button>
-            {editingProjectId && (
+            <div className="category-color-controls">
+              <label className="category-color-label">
+                <span>{t('color')}</span>
+                <input
+                  aria-label={t('color')}
+                  className="category-color-input"
+                  disabled={projectIsSubmitting}
+                  list={paletteId}
+                  onChange={(event) => setCategoryDraft({ ...categoryDraft, color: event.target.value.toUpperCase() })}
+                  type="color"
+                  value={categoryDraft.color || '#FFFFFF'}
+                />
+              </label>
+              <datalist id={paletteId}>
+                {mergeColorOptions(colorOptions, colorChoices, [categoryDraft.color]).map((color) => (
+                  <option key={color} value={color} />
+                ))}
+              </datalist>
               <button
-                className="tiny-icon-button danger-icon-button"
-                onClick={() => setPendingDeleteProject(projects.find((project) => project.id === editingProjectId) ?? null)}
-                title={t('deleteProjectTag')}
+                aria-label={t('clearColor')}
+                disabled={!categoryDraft.color || projectIsSubmitting}
+                onClick={() => setCategoryDraft({ ...categoryDraft, color: '' })}
+                title={t('clearColor')}
                 type="button"
               >
-                <Icon name="trash" />
+                <Icon name="close" />
               </button>
-            )}
+            </div>
+            <div className="category-editor-actions">
+              <button className="category-save" disabled={!categoryDraft.name.trim() || projectIsSubmitting} type="submit">
+                {t(projectIsSubmitting ? 'saving' : 'save')}
+              </button>
+              <button disabled={projectIsSubmitting} onClick={() => setCategoryDraft(null)} type="button">
+                {t('cancel')}
+              </button>
+              {categoryDraft.id && (
+                <button className="category-delete" disabled={projectIsSubmitting}
+                  onClick={() => setPendingDeleteProject(projects.find((project) => project.id === categoryDraft.id) ?? null)}
+                  title={t('deleteCategoryNow')} type="button">
+                  <Icon name="trash" /><span className="sr-only">{t('deleteCategoryNow')}</span>
+                </button>
+              )}
+            </div>
           </form>
         )}
       </header>
@@ -474,7 +459,7 @@ export function WorkspaceHeader({
             if (selectedProjectIds.includes(pendingDeleteProject.id)) {
               onSelectProjectFilter('');
             }
-            cancelProjectEditing();
+            setCategoryDraft(null);
             setPendingDeleteProject(null);
           }}
           project={pendingDeleteProject}

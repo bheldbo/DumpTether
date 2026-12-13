@@ -3,8 +3,10 @@ import { getErrorMessage } from '../../appUtils';
 import { Icon } from '../../components/Icon';
 import type { Translate } from '../../localization';
 import type { ResetPasswordRequest } from '../../types';
+import { PasswordField } from './PasswordField';
 
 export function AccountRecoveryPanel({
+  initialEmail = '',
   mode,
   onBackToLogin,
   onForgotPassword,
@@ -12,6 +14,7 @@ export function AccountRecoveryPanel({
   resetToken,
   t,
 }: {
+  initialEmail?: string;
   mode: 'forgot' | 'reset';
   onBackToLogin: () => void;
   onForgotPassword: (email: string) => Promise<void>;
@@ -19,7 +22,7 @@ export function AccountRecoveryPanel({
   resetToken?: string;
   t: Translate;
 }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [requestWasAccepted, setRequestWasAccepted] = useState(false);
@@ -92,32 +95,23 @@ export function AccountRecoveryPanel({
           </label>
         ) : (
           <>
-            <label>
-              {t('newPassword')}
-              <input
-                autoComplete="new-password"
-                minLength={8}
-                onChange={(event) => setNewPassword(event.target.value)}
-                required
-                type="password"
-                value={newPassword}
-              />
-              <small className="form-help">{t('passwordRequirement')}</small>
-            </label>
-            <label>
-              {t('confirmNewPassword')}
-              <input
-                autoComplete="new-password"
-                minLength={8}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                required
-                type="password"
-                value={confirmPassword}
-              />
-            </label>
+            <PasswordField
+              help={t('passwordRequirement')}
+              label={t('newPassword')}
+              onChange={setNewPassword}
+              t={t}
+              value={newPassword}
+            />
+            <PasswordField
+              label={t('confirmNewPassword')}
+              onChange={setConfirmPassword}
+              t={t}
+              value={confirmPassword}
+            />
           </>
         )}
 
+        {formError && <p className="form-error" role="alert">{formError}</p>}
         <button
           className="auth-submit-button"
           disabled={
@@ -142,7 +136,6 @@ export function AccountRecoveryPanel({
         <Icon name="back" />
         {t('backToLogin')}
       </button>
-      {formError ? <p className="form-error">{formError}</p> : null}
     </div>
   );
 }

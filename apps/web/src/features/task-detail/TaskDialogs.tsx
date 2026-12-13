@@ -3,11 +3,13 @@ import { Icon } from '../../components/Icon';
 import { ModalFrame } from '../../components/ModalFrame';
 import { type Translate } from '../../localization';
 export function ReopenDialog({
+  singleTask = false,
   onClose,
   onReopen,
   t,
   taskTitle,
 }: {
+  singleTask?: boolean;
   onClose: () => void;
   onReopen: (note?: string) => Promise<void>;
   t: Translate;
@@ -36,7 +38,7 @@ export function ReopenDialog({
       >
         <div className="dialog-header">
           <div>
-            <p className="detail-kicker">{t('unarchiveSelected')}</p>
+            <p className="detail-kicker">{t(singleTask ? 'reopenTask' : 'unarchiveSelected')}</p>
             <h2 id="reopen-dialog-title">{taskTitle}</h2>
           </div>
           <button className="icon-button" onClick={onClose} type="button">
@@ -59,7 +61,7 @@ export function ReopenDialog({
             </button>
             <button disabled={isSubmitting} type="submit">
               <Icon name="undo" />
-              {t('unarchiveSelected')}
+              {t(singleTask ? 'reopenTask' : 'unarchiveSelected')}
             </button>
           </div>
         </form>

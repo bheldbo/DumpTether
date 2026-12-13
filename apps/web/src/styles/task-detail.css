@@ -690,7 +690,7 @@ button.task-sync-indicator {
   align-items: center;
   padding: 6px;
   border: 1px solid rgba(24, 33, 44, 0.12);
-  border-radius: 12px;
+  border-radius: 7px;
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 14px 34px rgba(32, 45, 58, 0.12);
 }
@@ -704,22 +704,25 @@ button.task-sync-indicator {
 }
 
 .category-option {
-  min-height: 26px;
+  min-height: 32px;
   display: inline-flex;
   gap: 4px;
   align-items: center;
   padding: 4px 8px 4px 5px;
-  border: 1px solid var(--context-chip-border, rgba(24, 33, 44, 0.1));
-  border-radius: 999px;
-  background: var(--context-chip-lucent-bg, var(--context-chip-color, rgba(255, 255, 255, 0.62)));
-  box-shadow: var(--context-chip-glow, none);
-  color: var(--context-chip-text, #405064);
-  font-size: 0.75rem;
-  font-weight: 740;
+  border: 1px solid #cad7d6;
+  border-radius: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: #fff;
+  color: #364d50;
+  font-size: .82rem;
+  font-weight: 580;
 }
 
 .category-option[data-selected="true"] {
-  box-shadow: 0 0 0 2px rgba(24, 76, 72, 0.12);
+  border-color: #185e55;
+  background: #185e55;
+  color: #fff;
 }
 
 .category-option-check {
@@ -728,6 +731,11 @@ button.task-sync-indicator {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
+  border-radius: 3px;
+  border: 1px solid #183d4633;
+  background: var(--context-chip-color, #f8faf9);
+  color: var(--context-chip-text, #185e55);
 }
 
 .category-option-check .icon {

@@ -1,4 +1,5 @@
 import { FormEvent, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '../../components/Icon';
 import { ModalFrame } from '../../components/ModalFrame';
 import {
@@ -131,6 +132,7 @@ export function WorkspaceMemberChip({
 }
 
 export function ShareDialog({
+  revokeOnly = false,
   existingTaskShares,
   focusedTaskShareId = null,
   focusedWorkspaceMemberId = null,
@@ -147,6 +149,7 @@ export function ShareDialog({
   title,
   workspaceMembers = [],
 }: {
+  revokeOnly?: boolean;
   existingTaskShares: TaskItemShareResponse[];
   focusedTaskShareId?: string | null;
   focusedWorkspaceMemberId?: string | null;
@@ -190,7 +193,7 @@ export function ShareDialog({
     event.preventDefault();
     const trimmedEmail = shareEmail.trim();
 
-    if (!trimmedEmail) {
+    if (revokeOnly || !trimmedEmail) {
       return;
     }
 
@@ -267,33 +270,35 @@ export function ShareDialog({
           </button>
         </div>
 
-        <form className="workspace-invite-form share-dialog-form" onSubmit={(event) => void submitShare(event)}>
-          <input
-            aria-label={t('inviteEmail')}
-            autoFocus
-            onChange={(event) => setShareEmail(event.target.value)}
-            placeholder={t('inviteEmail')}
-            type="email"
-            value={shareEmail}
-          />
-          <select
-            aria-label={t('shareRole')}
-            className="share-role-select"
-            onChange={(event) => setShareRole(event.target.value)}
-            value={shareRole}
-          >
-            <option value="Member">{t('roleMember')}</option>
-            <option value="ReadOnly">{t('roleReadOnly')}</option>
-          </select>
-          <button className="icon-button" disabled={!shareEmail.trim() || isSubmitting} type="submit">
-            <Icon name="check" />
-          </button>
-          <button className="icon-button" onClick={onClose} type="button">
-            <Icon name="close" />
-          </button>
-        </form>
+        {!revokeOnly && (
+          <form className="workspace-invite-form share-dialog-form" onSubmit={(event) => void submitShare(event)}>
+            <input
+              aria-label={t('inviteEmail')}
+              autoFocus
+              onChange={(event) => setShareEmail(event.target.value)}
+              placeholder={t('inviteEmail')}
+              type="email"
+              value={shareEmail}
+            />
+            <select
+              aria-label={t('shareRole')}
+              className="share-role-select"
+              onChange={(event) => setShareRole(event.target.value)}
+              value={shareRole}
+            >
+              <option value="Member">{t('roleMember')}</option>
+              <option value="ReadOnly">{t('roleReadOnly')}</option>
+            </select>
+            <button className="icon-button" disabled={!shareEmail.trim() || isSubmitting} type="submit">
+              <Icon name="check" />
+            </button>
+            <button className="icon-button" onClick={onClose} type="button">
+              <Icon name="close" />
+            </button>
+          </form>
+        )}
 
-        {createdLink ? (
+        {!revokeOnly && createdLink ? (
           <div className="invite-token-panel">
             <small>{t('shareLinkHelp')}</small>
             <button
@@ -393,7 +398,7 @@ export function ShareDialog({
                 <select
                   aria-label={t('shareRole')}
                   className="share-role-select"
-                  disabled={!onUpdateTaskShareRole}
+                  disabled={revokeOnly || !onUpdateTaskShareRole}
                   onChange={(event) =>
                     void updateTaskShareRole(
                       share.id,
@@ -487,22 +492,25 @@ export function TaskShareStrip({
             +{visibleShares.length - 3}
           </button>
         ) : null}
-        <button
-          className="tiny-icon-button task-share-trigger"
-          onClick={(event) => {
-            event.stopPropagation();
-            setFocusedTaskShareId(null);
-            setIsOpen((open) => !open);
-          }}
-          title={t('shareTask')}
-          type="button"
-        >
-          <Icon name="userPlus" />
-        </button>
+        {!taskItem.archivedAt && (
+          <button
+            className="tiny-icon-button task-share-trigger"
+            onClick={(event) => {
+              event.stopPropagation();
+              setFocusedTaskShareId(null);
+              setIsOpen((open) => !open);
+            }}
+            title={t('shareTask')}
+            type="button"
+          >
+            <Icon name="userPlus" />
+          </button>
+        )}
       </div>
 
-      {isOpen ? (
+      {isOpen ? createPortal(
         <ShareDialog
+          revokeOnly={Boolean(taskItem.archivedAt)}
           existingTaskShares={taskItem.shares}
           focusedTaskShareId={focusedTaskShareId}
           onClose={() => setIsOpen(false)}
@@ -518,7 +526,8 @@ export function TaskShareStrip({
           roleMode="task"
           t={t}
           title={taskItem.title}
-        />
+        />,
+        document.body,
       ) : null}
     </div>
   );

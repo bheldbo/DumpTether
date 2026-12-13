@@ -21,6 +21,8 @@ Archiving is direct:
 - archived tasks are excluded from active walls
 - reopening clears `ArchivedAt` and creates a new timeline entry
 - archive and reopen authorization remains backend-authoritative
+- subtasks inherit their parent's archive state at read and write time. Reopening the parent restores editing without changing child timestamps
+- archived task content is read-only through the task API. Owners can still revoke access. Permanent deletion requires removing subtasks first, which requires reopening the parent
 
 Status and ordinary notes provide context when the user wants to record it.
 There is no `ArchiveResolution` entity, task foreign key, archive-policy setting,

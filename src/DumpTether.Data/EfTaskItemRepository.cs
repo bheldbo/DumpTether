@@ -624,7 +624,7 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
             MatchesProject(taskItem, query.ProjectId) &&
             shareRoot is not null &&
             MatchesSharedAccess(shareRoot, query) &&
-            MatchesArchive(taskItem, query.ArchiveFilter) &&
+            MatchesArchive(taskItem.ArchivedAt ?? shareRoot.ArchivedAt, query.ArchiveFilter) &&
             MatchesStatus(taskItem, query.Status) &&
             MatchesCategory(taskItem, query.Category) &&
             MatchesColor(taskItem, query.Color) &&
@@ -645,13 +645,13 @@ internal sealed class EfTaskItemRepository : ITaskItemRepository
         return !projectId.HasValue || taskItem.ProjectId == projectId.Value;
     }
 
-    private static bool MatchesArchive(TaskItem taskItem, TaskItemArchiveFilter archiveFilter)
+    private static bool MatchesArchive(DateTimeOffset? archivedAt, TaskItemArchiveFilter archiveFilter)
     {
         return archiveFilter switch
         {
-            TaskItemArchiveFilter.Archived => taskItem.ArchivedAt.HasValue,
+            TaskItemArchiveFilter.Archived => archivedAt.HasValue,
             TaskItemArchiveFilter.All => true,
-            _ => !taskItem.ArchivedAt.HasValue
+            _ => !archivedAt.HasValue
         };
     }
 

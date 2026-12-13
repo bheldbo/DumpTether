@@ -1,0 +1,79 @@
+.archive-notice {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border: 1px solid #d4dfdc;
+  border-radius: 7px;
+  background: #f5f8f7;
+  color: #233e3b;
+  font-size: .84rem;
+  line-height: 1.4;
+}
+
+.archive-notice strong,
+.archive-notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.archive-notice p {
+  margin: 2px 0 0;
+  color: #48605f;
+}
+
+.archive-notice button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #185e55;
+  color: white;
+  font-weight: 600;
+  justify-content: center;
+}
+
+.archive-notice button:hover {
+  background: #184c48;
+}
+
+.focused-header p.task-description {
+  margin: 0;
+  text-decoration: none;
+  z-index: 1;
+}
+
+@container task (max-width: 720px) {
+  .task-detail .focused-header:has(.task-detail-share-corner) .task-dates {
+    grid-column: 1 / -1;
+  }
+
+  .task-detail .focused-header .task-detail-share-corner {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    max-width: 100%;
+    justify-self: start;
+  }
+
+  .focused-header:has(.task-detail-share-corner) .archive-notice {
+    grid-row: 5;
+  }
+
+  .focused-header .task-share-strip {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+@container task (max-width: 460px) {
+  .archive-notice button {
+    width: 100%;
+    min-height: 44px;
+  }
+}

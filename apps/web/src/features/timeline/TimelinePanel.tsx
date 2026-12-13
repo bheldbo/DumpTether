@@ -118,7 +118,7 @@ function NoteEntry({
   const cancelEdit = useRef(false);
   const [pendingCheck, setPendingCheck] = useState<boolean | null>(null);
   const checked = pendingCheck ?? entry.isChecked;
-  const dirty = draft !== null && draft !== entry.details;
+  const dirty = !readOnly && draft !== null && draft !== entry.details;
   const fields = task.template?.fields.filter((field) => field.scope === 'Entry' &&
     entry.fieldValues.some((value) => value.fieldDefinitionId === field.id)) ?? [];
 
@@ -128,7 +128,7 @@ function NoteEntry({
   }, [entry.id, dirty, onDirtySourceChange]);
 
   async function save() {
-    if (saving) return;
+    if (readOnly || saving) return;
     if (!draft?.trim() || !dirty) {
       setDraft(null);
       return;
@@ -172,7 +172,7 @@ function NoteEntry({
           />
         )}
         <div className="note-text">
-          {draft !== null ? (
+          {!readOnly && draft !== null ? (
             <div className="note-edit" data-dirty={dirty}>
               <InlineTextEditor
                 autoFocus

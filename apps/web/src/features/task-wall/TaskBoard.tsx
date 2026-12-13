@@ -300,6 +300,10 @@ export function TaskBoard({
   const focusedTaskWorkspace = selectedTask
     ? workspaces.find((candidate) => candidate.id === selectedTask.workspaceId) ?? null
     : null;
+  const parentTask = selectedTask?.parentTaskItemId
+    ? taskItems.find((candidate) => candidate.id === selectedTask.parentTaskItemId)
+    : null;
+  const archivedAt = selectedTask?.archivedAt ?? selectedTask?.parentArchivedAt ?? parentTask?.archivedAt;
   const canCreateSubtasks = Boolean(
     focusedTaskWorkspace &&
     !isTaskShareWorkspace(focusedTaskWorkspace) &&
@@ -351,7 +355,7 @@ export function TaskBoard({
   }, []);
   useEffect(() => {
     setPendingDeletedNoteIds([]);
-  }, [selectedTaskId]);
+  }, [selectedTaskId, archivedAt]);
 
   useEffect(() => {
     setWallSort({
@@ -439,7 +443,7 @@ export function TaskBoard({
     if (leaving.current || !onBeforeTaskNavigation()) return;
     leaving.current = true;
     try {
-      for (const id of pendingDeletedNoteIds) {
+      for (const id of archivedAt ? [] : pendingDeletedNoteIds) {
         await onDeleteTimelineEntry(id);
         setPendingDeletedNoteIds((current) => current.filter((entry) => entry !== id));
       }
@@ -450,9 +454,10 @@ export function TaskBoard({
     } finally {
       leaving.current = false;
     }
-  }, [onBeforeTaskNavigation, onCloseTaskItem, onDeleteTimelineEntry, onSelectTaskItem, pendingDeletedNoteIds]);
+  }, [archivedAt, onBeforeTaskNavigation, onCloseTaskItem, onDeleteTimelineEntry, onSelectTaskItem, pendingDeletedNoteIds]);
 
   const openCreateTask = useCallback(() => {
+    if (archiveViewIsActive) return;
     if (workspaceIsSystemAllTasks) {
       if (creatableWorkspaces.length === 0) {
         onShowToast(t('createBoardBeforeTasks'), 'error');
@@ -500,6 +505,7 @@ export function TaskBoard({
     });
     setDraftTaskIsOpen(true);
   }, [
+    archiveViewIsActive,
     canCreateTask,
     creatableWorkspaces,
     draftTaskIsOpen,
@@ -845,9 +851,15 @@ export function TaskBoard({
                       })}
                     </span>
                   ) : null}
-                  <span title={`${t('created')}: ${formatFullDate(taskItem.createdAt)}`}>
-                    {formatFullDate(taskItem.createdAt)}
-                  </span>
+                  {taskItem.archivedAt ? (
+                    <time dateTime={taskItem.archivedAt}>
+                      {t('archivedOn')} {formatFullDate(taskItem.archivedAt)}
+                    </time>
+                  ) : (
+                    <span title={`${t('created')}: ${formatFullDate(taskItem.createdAt)}`}>
+                      {formatFullDate(taskItem.createdAt)}
+                    </span>
+                  )}
                 </span>
               </div>
 
@@ -863,6 +875,7 @@ export function TaskBoard({
                   ) : (
                     <TaskDetail
                       key={selectedTask.id}
+                      archivedAt={archivedAt}
                       readOnly={Boolean(
                         (focusedTaskWorkspace?.role && isReadOnlyRole(focusedTaskWorkspace.role)) ||
                         (!workspaceIsSystemAllTasks && currentUserHasReadOnlyWorkspaceAccess))}
@@ -872,7 +885,7 @@ export function TaskBoard({
                       onOpenSubtask={(subtask) => void closeFocusedTask(subtask)}
                       onArchive={onArchive}
                       onDeleteSubtask={() => onDeleteSubtask(
-                        taskItems.find((candidate) => candidate.id === selectedTask.parentTaskItemId) ?? selectedTask,
+                        parentTask ?? selectedTask,
                         selectedTask.id,
                       )}
                       onClose={closeFocusedTask}
@@ -908,7 +921,7 @@ export function TaskBoard({
                       statusOptions={statusOptions}
                       statusColors={statusColors}
                       workspaceName={focusedTaskWorkspace?.name ?? workspace?.name ?? t('board')}
-                      parentTaskTitle={taskItems.find((candidate) => candidate.id === selectedTask.parentTaskItemId)?.title ?? null}
+                      parentTaskTitle={parentTask?.title ?? null}
                       t={t}
                       taskItem={selectedTask}
                     />
@@ -951,7 +964,13 @@ export function TaskBoard({
             })();
           }}
           onOpenBatchReopen={() => setBatchReopenIsOpen(true)}
-          onOpenBatchPermanentDelete={() => setBatchPermanentDeleteIsOpen(true)}
+          onOpenBatchPermanentDelete={() => {
+            if (taskItems.some((item) => item.subtaskCount > 0 && selectedTaskIds.includes(item.id))) {
+              onShowToast(t('archivedHasChildren'), 'error');
+              return;
+            }
+            setBatchPermanentDeleteIsOpen(true);
+          }}
           onOpenBatchShare={() => setBatchShareIsOpen(true)}
           onToggleEditMode={() =>
             editModeIsEnabled ? closeEditMode() : setEditModeIsEnabled(true)}
