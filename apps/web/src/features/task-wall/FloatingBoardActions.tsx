@@ -81,7 +81,7 @@ export function FloatingBoardActions({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
           isTextEditingTarget(event.target) ||
-          document.querySelector('[aria-modal="true"], .dialog-backdrop, .sort-menu-options, .color-popover-panel')) return;
+          document.querySelector('[aria-modal="true"], .dialog-backdrop, .sort-menu-options, dialog[open]')) return;
       if (isOpen) {
         setIsOpen(false);
         toggleRef.current?.focus();

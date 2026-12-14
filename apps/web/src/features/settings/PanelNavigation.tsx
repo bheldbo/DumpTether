@@ -66,6 +66,7 @@ export function PreferencesDialog({ kind, sections, active, onSelect, onClose, t
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
+      if (panel.current?.querySelector("dialog[open]")) return;
       const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
       if (event.defaultPrevented || event.isComposing || dialogs[dialogs.length - 1] !== panel.current) return;
       if (event.key === 'Escape') {

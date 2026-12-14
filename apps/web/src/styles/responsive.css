@@ -146,31 +146,6 @@
     -webkit-line-clamp: 4;
   }
 
-  .task-card-meta {
-    gap: 5px;
-    padding-right: 0;
-  }
-
-  .task-card-created {
-    left: 12px;
-    right: 12px;
-    bottom: 8px;
-    gap: 6px;
-    font-size: 0.66rem;
-  }
-
-  .task-card-category-markers {
-    max-width: 52%;
-    overflow: hidden;
-  }
-
-  .task-card-created span:last-child {
-    max-width: 46%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .task-board[data-focus-mode="false"] {
     padding-bottom: 132px;
   }

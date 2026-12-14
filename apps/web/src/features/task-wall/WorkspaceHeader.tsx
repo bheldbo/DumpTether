@@ -1,5 +1,5 @@
 import './WorkspaceHeader.css';
-import { type CSSProperties, type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 'react';
 import { InlineTextEditor } from '../../components/InlineTextEditor';
 import { ColorPickerPopover } from '../../components/ColorPickerPopover';
 import { Icon } from '../../components/Icon';
@@ -16,7 +16,7 @@ import {
   isOwnerRole,
 } from '../../appUtils';
 import { type Translate } from '../../localization';
-import { boardAccent, colorChoices, mergeColorOptions } from '../../taskUtils';
+import { boardAccent } from '../../taskUtils';
 import type {
   CreateWorkspaceInvitationRequest,
   ProjectResponse,
@@ -94,7 +94,6 @@ export function WorkspaceHeader({
   const [workspaceName, setWorkspaceName] = useState(workspace?.name ?? '');
   const [workspaceColor, setWorkspaceColor] = useState(workspace?.color ?? '');
   const [categoryDraft, setCategoryDraft] = useState<{ id: string | null; name: string; color: string } | null>(null);
-  const paletteId = useId();
   const [projectIsSubmitting, setProjectIsSubmitting] = useState(false);
   const [inviteIsOpen, setInviteIsOpen] = useState(false);
   const [focusedMemberId, setFocusedMemberId] = useState<string | null>(null);
@@ -378,34 +377,13 @@ export function WorkspaceHeader({
               type="text"
               value={categoryDraft.name}
             />
-            <div className="category-color-controls">
-              <label className="category-color-label">
-                <span>{t('color')}</span>
-                <input
-                  aria-label={t('color')}
-                  className="category-color-input"
-                  disabled={projectIsSubmitting}
-                  list={paletteId}
-                  onChange={(event) => setCategoryDraft({ ...categoryDraft, color: event.target.value.toUpperCase() })}
-                  type="color"
-                  value={categoryDraft.color || '#FFFFFF'}
-                />
-              </label>
-              <datalist id={paletteId}>
-                {mergeColorOptions(colorOptions, colorChoices, [categoryDraft.color]).map((color) => (
-                  <option key={color} value={color} />
-                ))}
-              </datalist>
-              <button
-                aria-label={t('clearColor')}
-                disabled={!categoryDraft.color || projectIsSubmitting}
-                onClick={() => setCategoryDraft({ ...categoryDraft, color: '' })}
-                title={t('clearColor')}
-                type="button"
-              >
-                <Icon name="close" />
-              </button>
-            </div>
+            <ColorPickerPopover
+              color={categoryDraft.color}
+              colorOptions={colorOptions}
+              label={t('color')}
+              onChange={color => setCategoryDraft({ ...categoryDraft, color })}
+              t={t}
+            />
             <div className="category-editor-actions">
               <button className="category-save" disabled={!categoryDraft.name.trim() || projectIsSubmitting} type="submit">
                 {t(projectIsSubmitting ? 'saving' : 'save')}

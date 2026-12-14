@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import type { Translate } from './localization';
 import type {
   ProjectResponse,
   SavedViewFollowUpFilter,
@@ -294,24 +293,6 @@ export function getTaskState(taskItem: TaskItemSummaryResponse) {
   }
 
   return 'active';
-}
-
-export function getTaskBadges(taskItem: TaskItemSummaryResponse, t: Translate) {
-  const badges: string[] = [];
-
-  if (taskItem.archivedAt) {
-    badges.push(t('archive'));
-  }
-
-  if (isWaiting(taskItem)) {
-    badges.push(t('waiting'));
-  }
-
-  if (isStale(taskItem)) {
-    badges.push(t('stale'));
-  }
-
-  return badges;
 }
 
 export function isHexColor(value: string) {
