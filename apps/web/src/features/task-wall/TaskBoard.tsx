@@ -29,6 +29,7 @@ import {
   emptyTaskWallFilters,
   getContextChipStyle,
   getFollowUpTone,
+  boardAccent,
   getTaskCardStyle,
   getTaskState,
   splitTaskCategories,
@@ -712,7 +713,7 @@ export function TaskBoard({
               key={taskItem.id}
               style={{
                 ...getTaskCardStyle(taskItem.color),
-                '--task-workspace-color': sourceWorkspace?.color ?? '#184c48',
+                '--task-workspace-color': boardAccent(taskItem.workspaceId, sourceWorkspace?.color),
               } as CSSProperties}
             >
               {editModeIsEnabled && !isExpanded ? (

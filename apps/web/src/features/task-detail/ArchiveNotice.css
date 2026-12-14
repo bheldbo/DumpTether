@@ -33,14 +33,14 @@
   padding: 6px 12px;
   border: 0;
   border-radius: 6px;
-  background: #185e55;
+  background: var(--dt-blue);
   color: white;
   font-weight: 600;
   justify-content: center;
 }
 
 .archive-notice button:hover {
-  background: #184c48;
+  background: var(--dt-blue);
 }
 
 .focused-header p.task-description {

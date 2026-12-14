@@ -1,5 +1,6 @@
 import { ChecklistProgress } from '../../../components/ChecklistProgress';
 import type { Translate } from '../../../localization';
+import { getTaskCardStyle } from '../../../taskUtils';
 import {
   type CSSProperties,
   type FormEvent,
@@ -186,16 +187,12 @@ export function SubtaskWall({
         <div className="subtask-wall__grid">
           {subtasks.map((subtask) => {
             const subtaskCount = subtask.subtaskCount ?? 0;
-            const style = {
-              '--subtask-note-color': subtask.color || undefined,
-            } as CSSProperties;
-
             return (
               <button
                 key={subtask.id}
                 type="button"
                 className="subtask-wall__card"
-                style={style}
+                style={getTaskCardStyle(subtask.color ?? null)}
                 onClick={() => onOpenSubtask(subtask)}
               >
                 <span className="subtask-wall__card-title">{subtask.title}</span>

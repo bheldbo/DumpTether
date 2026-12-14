@@ -5,6 +5,7 @@ import { readCloudSyncApiBaseUrl } from '../../appSettings';
 import { Icon, type IconName } from '../../components/Icon';
 import { ModalFrame } from '../../components/ModalFrame';
 import { DeleteWorkspaceDialog } from '../../components/DeleteWorkspaceDialog';
+import { boardAccent } from '../../taskUtils';
 import { PasswordField } from '../auth/PasswordField';
 import { AccountRecoveryPanel } from '../auth/AccountRecoveryPanel';
 import {
@@ -258,7 +259,7 @@ export function AuthPanel({
             <span className="auth-workspace-chip" key={workspaceItem.id}>
               <span
                 className="workspace-color-dot"
-                style={{ backgroundColor: workspaceItem.color ?? '#184c48' }}
+                style={{ backgroundColor: boardAccent(workspaceItem.id, workspaceItem.color) }}
               />
               <span>{formatWorkspaceName(workspaceItem.name, t)}</span>
               <strong>{formatWorkspaceRole(workspaceItem.role, t)}</strong>
@@ -731,7 +732,7 @@ export function AccountPanel({
                   <article className="account-notification-card" key={invitation.id}>
                     <span
                       className="workspace-color-dot"
-                      style={{ backgroundColor: invitation.workspaceColor ?? '#184c48' }}
+                      style={{ backgroundColor: boardAccent(invitation.workspaceId, invitation.workspaceColor) }}
                     />
                     <div>
                       <strong>{invitation.workspaceName}</strong>
@@ -763,7 +764,7 @@ export function AccountPanel({
                   <article className="account-notification-card" key={share.shareId}>
                     <span
                       className="workspace-color-dot"
-                      style={{ backgroundColor: share.workspaceColor ?? '#184c48' }}
+                      style={{ backgroundColor: boardAccent(share.workspaceId, share.workspaceColor) }}
                     />
                     <div>
                       <strong>{share.taskTitle}</strong>

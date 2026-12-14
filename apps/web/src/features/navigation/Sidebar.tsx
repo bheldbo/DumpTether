@@ -23,7 +23,7 @@ import {
   isTaskShareWorkspace,
 } from '../../appUtils';
 import type { Language, Translate } from '../../localization';
-import { getSidebarStyle } from '../../taskUtils';
+import { boardAccent, getSidebarStyle } from '../../taskUtils';
 import type {
   CurrentUserResponse,
   SavedViewResponse,
@@ -510,13 +510,10 @@ export function Sidebar({
               <div
                 className="workspace-nav-row"
                 key={candidate.id}
+                style={getSidebarStyle(boardAccent(candidate.id, candidate.color))}
               >
                 {isEditing ? (
                   <form className="workspace-row-editor" onSubmit={(event) => void submitWorkspaceEdit(event)}>
-                    <span
-                      className="workspace-color-dot"
-                      style={{ backgroundColor: candidate.color ?? '#184c48' }}
-                    />
                     <input
                       aria-label={t('editBoard')}
                       autoFocus
@@ -572,10 +569,12 @@ export function Sidebar({
                       : formatWorkspaceName(candidate.name, t)}
                     type="button"
                   >
-                    <span className="workspace-color-dot" style={getSidebarStyle(candidate.color ?? null)} aria-hidden="true">
-                      {sidebarIsCollapsed && Array.from(candidate.name.trim())[0]?.toLocaleUpperCase()}
+                    <span className="folder-label">
+                      {workspace?.id === candidate.id && <Icon name="check" />}
+                      <span className="nav-label">{sidebarIsCollapsed
+                        ? Array.from(candidate.name.trim())[0]?.toLocaleUpperCase()
+                        : formatWorkspaceName(candidate.name, t)}</span>
                     </span>
-                    <span className="nav-label">{formatWorkspaceName(candidate.name, t)}</span>
                     {isCloudImported ? (
                       <span className="cloud-workspace-badge" title={t('cloudSync')}>
                         <Icon name="cloud" />

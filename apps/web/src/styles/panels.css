@@ -37,7 +37,7 @@
   padding: 2px 0;
   border: 0;
   background: transparent;
-  color: #155b61;
+  color: var(--dt-blue-dark);
   font-size: 0.78rem;
   font-weight: 750;
   text-decoration: underline;
@@ -86,7 +86,7 @@
 .auth-confirmation-waiting > strong {
   max-width: 100%;
   overflow-wrap: anywhere;
-  color: #174f4b;
+  color: var(--dt-blue-dark);
   font-size: 1rem;
 }
 
@@ -98,7 +98,7 @@
   border: 1px solid #b7d3cf;
   border-radius: 50%;
   background: #e9f7f3;
-  color: #174f4b;
+  color: var(--dt-blue-dark);
 }
 
 .auth-confirmation-icon .icon {
@@ -216,7 +216,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #155b61;
+  color: var(--dt-blue-dark);
   font: inherit;
   font-weight: 750;
   text-decoration: underline;
@@ -287,7 +287,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 3px;
   border-radius: 8px;
-  background: #edf2f2;
+  background: var(--dt-blue-light);
 }
 
 .auth-mode-toggle button {
@@ -303,7 +303,7 @@
 .auth-mode-toggle button[aria-pressed="true"] {
   border-color: #c9d8d6;
   background: white;
-  color: #144f48;
+  color: var(--dt-blue-dark);
   box-shadow: 0 1px 3px #153d3710;
 }
 
@@ -661,7 +661,7 @@
   width: 19px;
   min-width: 19px;
   min-height: 19px;
-  accent-color: #174f4b;
+  accent-color: var(--dt-blue-dark);
 }
 
 .account-help-section > .secondary-action,

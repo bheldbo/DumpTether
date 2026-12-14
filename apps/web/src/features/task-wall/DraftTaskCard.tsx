@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { boardAccent } from '../../taskUtils';
 import type { ProjectResponse } from '../../types';
 import { Icon } from '../../components/Icon';
 import type { Translate } from '../../localization';
@@ -103,7 +104,7 @@ export function DraftTaskCard({
             </label>
           ) : (
             <div className="draft-board-name">
-              <span className="workspace-color-dot" style={{ backgroundColor: workspaceColor ?? '#185e55' }} />
+              <span className="workspace-color-dot" style={{ backgroundColor: boardAccent(workspaceId, workspaceColor) }} />
               {workspaceName}
             </div>
           )}

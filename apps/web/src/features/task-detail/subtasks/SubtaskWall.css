@@ -64,15 +64,14 @@
 
 .subtask-wall__card,
 .subtask-wall__composer-card {
-  --subtask-note-color: var(--subtask-wall-accent, #fff3a6);
   position: relative;
   min-width: 0;
   min-height: 110px;
-  border: 1px solid color-mix(in srgb, var(--subtask-note-color) 58%, #9aa9b5);
+  border: 1px solid var(--dt-ink);
   border-radius: 3px;
-  background: color-mix(in srgb, var(--subtask-note-color) 60%, #ffffff);
-  color: #18212c;
-  box-shadow: 0 7px 15px rgba(32, 45, 58, 0.09);
+  background: var(--task-note-color, var(--dt-paper));
+  color: var(--task-note-text, var(--dt-ink));
+  box-shadow: 2px 3px 0 #19233729;
 }
 
 .subtask-wall__card {
@@ -83,7 +82,7 @@
   gap: 8px;
   padding: 12px;
   text-align: left;
-  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+  transition: box-shadow 120ms ease;
 }
 
 .subtask-wall__card::after,
@@ -93,20 +92,20 @@
   bottom: 0;
   width: 18px;
   height: 18px;
-  background: linear-gradient(135deg, transparent 49%, rgba(255, 255, 255, 0.72) 50%);
+  background: linear-gradient(135deg, #fff 44%, var(--dt-ink) 45% 50%, #ffffff59 51%);
+  border: solid var(--dt-ink);
+  border-width: 1px 0 0 1px;
   content: '';
   pointer-events: none;
 }
 
 .subtask-wall__card:hover {
-  border-color: rgba(24, 76, 72, 0.48);
-  box-shadow: 0 10px 21px rgba(32, 45, 58, 0.13);
-  transform: translateY(-2px);
+  box-shadow: 3px 4px 0 #19233755;
 }
 
 .subtask-wall__card:focus-visible,
 .subtask-wall__add-card:focus-visible {
-  outline: 3px solid rgba(24, 76, 72, 0.28);
+  outline: 3px solid var(--dt-blue);
   outline-offset: 2px;
 }
 
@@ -128,8 +127,8 @@
   overflow: hidden;
   padding: 3px 7px;
   border: 1px solid rgba(24, 33, 44, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.56);
+  border-radius: 5px;
+  background: var(--task-note-chip-bg);
   font-size: 0.69rem;
   font-weight: 680;
   line-height: 1.15;
@@ -140,7 +139,7 @@
 .subtask-wall__latest {
   display: -webkit-box;
   overflow: hidden;
-  color: rgba(24, 33, 44, 0.72);
+  color: inherit;
   font-size: 0.75rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -149,12 +148,13 @@
 }
 
 .subtask-wall__card-meta {
+  padding-inline-end: 12px;
   margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
   align-items: center;
-  color: rgba(24, 33, 44, 0.72);
+  color: inherit;
   font-size: 0.68rem;
 }
 
@@ -188,6 +188,8 @@
 }
 
 .subtask-wall__composer-card {
+  background: var(--dt-paper);
+  color: var(--dt-ink);
   order: -1;
   width: 100%;
   display: grid;
@@ -211,7 +213,7 @@
 }
 
 .subtask-wall__composer-card input:focus-visible {
-  border-bottom-color: #184c48;
+  border-bottom-color: var(--dt-blue);
   outline: 0;
 }
 
@@ -221,10 +223,10 @@
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(24, 76, 72, 0.2);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.58);
-  color: #184c48;
+  border: 1px solid var(--dt-ink);
+  border-radius: 5px;
+  background: var(--dt-blue);
+  color: white;
 }
 
 .subtask-wall__composer-card button:disabled {

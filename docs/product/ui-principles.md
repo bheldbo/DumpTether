@@ -80,6 +80,12 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - Tour controls should behave like the product where practical: board switching, filtering, and opening a task should be interactive.
 - The page must clearly label example data and provide a direct route back to login or the user's task wall.
 
+## Paper and folder style
+
+- Use the supplied pinned-note logo on the sign-in page and its DT mark for compact navigation. Keep the writing area clean and warm. Use blue for actions, yellow for default notes and a small red pin above active titles.
+- Give tasks a crisp ink edge and a short shadow. Keep text level and reserve folded corners for the smaller subtask notes. Preserve custom paper colors and legible text.
+- Give each board a hanging folder with a readable label. Repeat the board color in its header and All Tasks. If the owner has not chosen a color, derive one from the board ID for display only. Mark selection with a check as well as color.
+
 ## Sign-in and task controls
 
 - Keep login, signup and password recovery in the same frame with language controls. On narrow screens, use one scrolling page and omit the sample note. Keep the tour accessible without signing in.
