@@ -34,9 +34,15 @@ internal sealed class EfAdministrationRepository : IAdministrationRepository
         var activeSessions = unrevokedSessions.Count(session => session.ExpiresAt > now);
         var recentlySeenSessions = unrevokedSessions.Count(session =>
             session.ExpiresAt > now && session.LastSeenAt >= recentlySeenSince);
-        var boards = await _dbContext.Workspaces.CountAsync(cancellationToken);
-        var activeTasks = await _dbContext.TaskItems.CountAsync(taskItem => taskItem.ArchivedAt == null, cancellationToken);
-        var archivedTasks = await _dbContext.TaskItems.CountAsync(taskItem => taskItem.ArchivedAt != null, cancellationToken);
+        var boards = await Boards.CountAsync(cancellationToken);
+        var archiveStates =
+            from item in _dbContext.TaskItems
+            join parent in _dbContext.TaskItems on item.ParentTaskItemId equals parent.Id into parents
+            from parent in parents.DefaultIfEmpty()
+            select item.ArchivedAt != null || parent.ArchivedAt != null;
+        var counts = await archiveStates.GroupBy(archived => archived)
+            .Select(group => new { Archived = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.Archived, row => row.Count, cancellationToken);
 
         return new AdministrationStatistics(
             registeredUsers,
@@ -45,8 +51,8 @@ internal sealed class EfAdministrationRepository : IAdministrationRepository
             activeSessions,
             recentlySeenSessions,
             boards,
-            activeTasks,
-            archivedTasks,
+            counts.GetValueOrDefault(false),
+            counts.GetValueOrDefault(true),
             now);
     }
 
@@ -248,6 +254,10 @@ internal sealed class EfAdministrationRepository : IAdministrationRepository
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _dbContext.SaveChangesAsync(cancellationToken);
 
+    // The All Tasks workspace is an overview provisioned for every account.
+    private IQueryable<Workspace> Boards =>
+        _dbContext.Workspaces.Where(board => board.Name.Trim().ToUpper() != "ALL TASKS");
+
     private async Task<IReadOnlyList<AdministrationUserSummary>> BuildSummariesAsync(
         IReadOnlyCollection<AppUser> users,
         DateTimeOffset now,
@@ -267,6 +277,7 @@ internal sealed class EfAdministrationRepository : IAdministrationRepository
         var memberships = await _dbContext.WorkspaceMemberships
             .AsNoTracking()
             .Where(membership => userIds.Contains(membership.UserId))
+            .Where(membership => Boards.Any(board => board.Id == membership.WorkspaceId))
             .Select(membership => new
             {
                 membership.UserId,

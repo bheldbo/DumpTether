@@ -2,6 +2,8 @@ using DumpTether.App;
 using DumpTether.App.Administration;
 using DumpTether.Data;
 using DumpTether.Domain;
+using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -12,6 +14,61 @@ namespace DumpTether.Admin.Tests;
 
 public sealed class AdministrationServiceTests
 {
+    [Fact]
+    public async Task Cli_ResolvesOperatorServicesAndReturnsOnlyReportMetadata()
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        await environment.SeedUserAsync("reader@example.com", "Private name", addSession: true);
+
+        var stats = await environment.RunCliAsync("stats");
+        Assert.Contains("Registered users: 1", stats);
+        Assert.Contains("reader@example.com", await environment.RunCliAsync("users", "list"));
+        var output = await environment.RunCliAsync("report");
+        using var document = JsonDocument.Parse(output);
+        var root = document.RootElement;
+        Assert.Equal(1, root.GetProperty("version").GetInt32());
+        var counts = root.GetProperty("stats");
+        Assert.Equal(1, counts.GetProperty("registeredUserCount").GetInt32());
+        Assert.Equal(1, counts.GetProperty("activeSessionCount").GetInt32());
+        Assert.Equal(1, counts.GetProperty("boardCount").GetInt32());
+        Assert.Equal(0, counts.GetProperty("archivedTaskCount").GetInt32());
+        Assert.True(counts.GetProperty("generatedAt").TryGetDateTimeOffset(out _));
+        var user = Assert.Single(root.GetProperty("users").EnumerateArray());
+        Assert.Equal(new[] { "activeSessionCount", "confirmed", "createdAt", "email",
+            "isActive", "lastLoginAt", "ownedBoardCount" },
+            user.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("reader@example.com", user.GetProperty("email").GetString());
+        Assert.True(user.GetProperty("isActive").GetBoolean());
+        Assert.DoesNotContain("Private name", output);
+        Assert.DoesNotContain("hash", output);
+    }
+
+    [Fact]
+    public async Task Reports_ExcludeTheOverviewAndInheritTheParentArchiveState()
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        var user = await environment.SeedUserAsync("reader@example.com", "Reader");
+        var db = environment.ServiceScope.ServiceProvider.GetRequiredService<DumpTetherDbContext>();
+        var board = await db.Workspaces.SingleAsync();
+        var now = DateTimeOffset.UtcNow;
+        var overview = Workspace.Create("All tasks", now);
+        overview.AddMembership(user.Id, WorkspaceMembershipRole.Owner, now);
+        db.Workspaces.Add(overview);
+        var parent = TaskItem.Create(board.Id, null, "Parent", now);
+        var child = TaskItem.Create(board.Id, null, "Child", now);
+        child.MakeSubtaskOf(parent, now);
+        parent.Archive(now);
+        db.TaskItems.AddRange(parent, child, TaskItem.Create(board.Id, null, "Active", now));
+        await db.SaveChangesAsync();
+
+        var stats = await environment.Service.GetStatisticsAsync(CancellationToken.None);
+        Assert.Equal(1, stats.BoardCount);
+        Assert.Equal(1, stats.ActiveTaskCount);
+        Assert.Equal(2, stats.ArchivedTaskCount);
+        var summary = Assert.Single(await environment.Service.ListUsersAsync(null, 500, CancellationToken.None));
+        Assert.Equal(1, summary.OwnedBoardCount);
+    }
+
     [Fact]
     public async Task Statistics_ReturnsAccountSessionBoardAndTaskCounts()
     {
@@ -176,6 +233,33 @@ public sealed class AdministrationServiceTests
         public IServiceScope ServiceScope { get; }
 
         public IAdministrationService Service { get; }
+
+        public async Task<string> RunCliAsync(params string[] args)
+        {
+            var start = new ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "DumpTether.Admin.dll"));
+            foreach (var arg in args)
+            {
+                start.ArgumentList.Add(arg);
+            }
+            start.Environment["ASPNETCORE_ENVIRONMENT"] = "Testing";
+            start.Environment["Database__Provider"] = "Sqlite";
+            start.Environment["Database__Sqlite__Path"] = _databasePath;
+            start.Environment["Email__Provider"] = "None";
+            using var child = Process.Start(start)!;
+            var stdout = child.StandardOutput.ReadToEndAsync();
+            var stderr = child.StandardError.ReadToEndAsync();
+            await child.WaitForExitAsync();
+            Assert.True(child.ExitCode == 0, await stderr);
+            return await stdout;
+        }
 
         public static async Task<TestEnvironment> CreateAsync()
         {

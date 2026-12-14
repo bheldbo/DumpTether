@@ -55,16 +55,15 @@ High-risk operator mutations may notify a configured security address after the
 audit record is committed. Notification failure must not erase or roll back the
 audit evidence, and alert delivery credentials remain server-side secrets.
 
-## Proposed personal operator client (#72)
+## Personal operator client (#72)
 
-Start with a separate read-only desktop application using the operator's SSH
+The separate read-only Windows application uses the operator's SSH
 client and host-key verification. Keep the privileged tool on the VPS. Restrict
 the SSH identity to an allowlisted server wrapper that accepts specific reports
 and returns versioned JSON. Keep shell strings, Docker privileges, database
 credentials and raw SQL out of the client. Do not expose a new public port.
 
-First repair CLI startup and smoke-test stats and user listing in the packaged
-image. Show aggregate counts and last activity by default. Label recent sessions
+The fixed server report returns v1 JSON with resource and container health, aggregate counts and up to 500 account summaries. See [the Windows client](../../apps/operator/README.md). Label recent sessions
 as estimates. Historical trends require deliberate collection, retention and
 access decisions. Avoid caching identifiable results on the PC. Treat mutations
 as a separate, audited design decision.
@@ -81,6 +80,6 @@ as a separate, audited design decision.
 
 ## Non-goals
 
-- No administrator GUI is implemented by this decision.
+- No public administration endpoint or GUI write access.
 - No task-content inspection is granted to operators.
 - No assumption is made that one VPS can monitor its own complete failure.
