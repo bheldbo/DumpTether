@@ -82,6 +82,7 @@ interface TaskDetailProps extends NoteActions {
   statusOptions: string[];
   statusColors: Record<string, string>;
   workspaceName: string;
+  boardColor: string;
   parentTaskTitle: string | null;
   t: Translate;
   taskItem: TaskItemDetailResponse;
@@ -118,6 +119,7 @@ export function TaskDetail({
   statusOptions,
   statusColors,
   workspaceName,
+  boardColor,
   parentTaskTitle,
   t,
   taskItem,
@@ -185,7 +187,7 @@ export function TaskDetail({
           <Icon name="back" />
           <span>{closeLabel}</span>
         </button>
-        <nav className="task-detail-breadcrumb" aria-label={t('taskPath')}>
+        <nav className="task-detail-breadcrumb" style={{ borderTopColor: boardColor }} aria-label={t('taskPath')}>
           <button onClick={() => void onOpenBoard()} type="button">{workspaceName}</button>
           <span aria-hidden="true">›</span>
           {taskItem.parentTaskItemId && (
@@ -237,7 +239,6 @@ export function TaskDetail({
               colorOptions={colorOptions}
               label={t('taskColor')}
               onChange={(color) => void onUpdateTaskItem({ color })}
-              placement="leftWide"
               t={t}
             />
           ) : null}

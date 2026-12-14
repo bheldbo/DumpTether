@@ -1,3 +1,42 @@
+.task-grid .task-card[data-expanded="false"] { min-height: 0; align-self: start; }
+.task-grid .task-card-button { min-height: 150px; padding: 16px 14px 12px; gap: 10px; }
+.task-grid .task-card-button .task-card-latest { min-height: 0; }
+.paper-tags, .paper-categories, .paper-dates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-size: .77rem;
+}
+.paper-tags:empty { display: none; }
+.paper-tags .icon, .paper-dates .icon { width: 14px; height: 14px; flex: none; }
+.paper-status, .paper-categories span, .paper-dates time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.paper-status {
+  padding: 3px 6px;
+  background: var(--context-chip-color, var(--task-note-chip-bg));
+  color: var(--context-chip-text, inherit);
+  border: 1px solid var(--task-note-chip-border);
+  border-radius: 4px;
+  font-weight: 680;
+}
+.paper-categories { font-weight: 560; }
+.paper-categories span { border-bottom: 3px solid var(--context-chip-color, currentColor); }
+.paper-dates {
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--task-note-chip-border);
+  font-size: .72rem;
+  font-weight: 570;
+}
+.paper-dates .follow-up-chip { padding: 3px 5px; border-radius: 4px; }
+
 /* Expansion belongs to an individual note, even in a row of short tasks. */
 .task-board[data-focus-mode="false"] .task-grid {
   align-items: start;
@@ -31,15 +70,12 @@
   transform: rotate(18deg);
 }
 
-.task-card-button :is(.task-card-meta > span, .note-count, .task-meta-chip) {
+.task-card-button .note-count {
   border-radius: 5px;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 
-.task-card-button .task-card-meta > span > .icon {
-  flex: none;
-}
 
 .task-card-button .task-card-latest {
   min-height: 0;

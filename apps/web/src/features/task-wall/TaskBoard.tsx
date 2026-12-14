@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { Icon } from '../../components/Icon';
 import { TaskFilterBar } from '../../components/TaskFilterBar';
-import { TaskBadges, TaskMetaChip } from '../../components/TaskMetadata';
+import { usePackedWall } from './usePackedWall';
 import { TaskSyncIndicator } from '../../components/TaskSyncIndicator';
 import { type ToastTone } from '../../appTypes';
 import {
@@ -295,6 +295,7 @@ export function TaskBoard({
         (selectedTask?.id === selectedTaskId ? selectedTask : null)
     : null;
   const focusModeIsEnabled = Boolean(selectedTaskId);
+  const wallRef = usePackedWall(!focusModeIsEnabled, visibleTaskItems);
   const displayedTaskItems = selectedTaskId
     ? focusedTaskItem ? [focusedTaskItem] : []
     : visibleTaskItems;
@@ -536,7 +537,7 @@ export function TaskBoard({
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || isTextEditingTarget(event.target) ||
-          document.querySelector('[aria-modal="true"], .dialog-backdrop')) {
+          document.querySelector('[aria-modal="true"], dialog[open], .dialog-backdrop')) {
         return;
       }
 
@@ -554,7 +555,7 @@ export function TaskBoard({
         return;
       }
 
-      if (document.querySelector('[aria-modal="true"], .dialog-backdrop')) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open], .dialog-backdrop')) return;
 
       if (event.altKey && event.key.toLowerCase() === 'n' && !editModeIsEnabled) {
         event.preventDefault();
@@ -587,54 +588,53 @@ export function TaskBoard({
       data-refreshing={isRefreshing && !focusModeIsEnabled}
     >
       {!focusModeIsEnabled ? (
-        <WorkspaceHeader
-          archiveModeIsActive={archiveViewIsActive}
-          sort={wallSort}
-          onChangeSort={setWallSort}
-          onCreateProject={onCreateProject}
-          onDeleteProject={onDeleteProject}
-          onSelectProjectFilter={toggleProjectFilter}
-          onUpdateProject={onUpdateProject}
-          onUpdateWorkspace={onUpdateWorkspace}
-          onCreateWorkspaceInvitation={onCreateWorkspaceInvitation}
-          onRemoveWorkspaceMember={onRemoveWorkspaceMember}
-          onRevokeWorkspaceInvitation={onRevokeWorkspaceInvitation}
-          onUpdateWorkspaceMemberRole={onUpdateWorkspaceMemberRole}
-          colorOptions={colorOptions}
-          invitations={workspaceInvitations}
-          members={workspaceMembers}
-          projects={projects}
-          selectedProjectIds={selectedProjectIds}
-          t={t}
-          workspace={workspace}
-          canManageWorkspaceMetadata={canManageWorkspaceMetadata}
-          canManageSharing={canManageSharing}
-          canSyncWorkspace={
-            localDesktopSessionIsActive &&
-            hasWorkspace &&
-            !workspaceIsSystemAllTasks &&
-            currentUserOwnsWorkspace
-          }
-          onOpenCloudSync={() => openCloudSync(workspace?.id)}
-          syncRoot={syncRoot}
-        />
+        <div className="folder-head">
+          <WorkspaceHeader
+            archiveModeIsActive={archiveViewIsActive}
+            sort={wallSort}
+            onChangeSort={setWallSort}
+            onCreateProject={onCreateProject}
+            onDeleteProject={onDeleteProject}
+            onSelectProjectFilter={toggleProjectFilter}
+            onUpdateProject={onUpdateProject}
+            onUpdateWorkspace={onUpdateWorkspace}
+            onCreateWorkspaceInvitation={onCreateWorkspaceInvitation}
+            onRemoveWorkspaceMember={onRemoveWorkspaceMember}
+            onRevokeWorkspaceInvitation={onRevokeWorkspaceInvitation}
+            onUpdateWorkspaceMemberRole={onUpdateWorkspaceMemberRole}
+            colorOptions={colorOptions}
+            invitations={workspaceInvitations}
+            members={workspaceMembers}
+            projects={projects}
+            selectedProjectIds={selectedProjectIds}
+            t={t}
+            workspace={workspace}
+            canManageWorkspaceMetadata={canManageWorkspaceMetadata}
+            canManageSharing={canManageSharing}
+            canSyncWorkspace={
+              localDesktopSessionIsActive &&
+              hasWorkspace &&
+              !workspaceIsSystemAllTasks &&
+              currentUserOwnsWorkspace
+            }
+            onOpenCloudSync={() => openCloudSync(workspace?.id)}
+            syncRoot={syncRoot}
+          />
+          <TaskFilterBar
+            filters={filters}
+            filtersAreActive={filtersAreActive}
+            onChange={setFilters}
+            onReset={() => setFilters(emptyTaskWallFilters)}
+            options={{
+              ...filterOptions,
+              statuses: uniqueSorted([...filterOptions.statuses, ...statusOptions]),
+            }}
+            t={t}
+          />
+        </div>
       ) : null}
 
-      {!focusModeIsEnabled ? (
-        <TaskFilterBar
-          filters={filters}
-          filtersAreActive={filtersAreActive}
-          onChange={setFilters}
-          onReset={() => setFilters(emptyTaskWallFilters)}
-          options={{
-            ...filterOptions,
-            statuses: uniqueSorted([...filterOptions.statuses, ...statusOptions]),
-          }}
-          t={t}
-        />
-      ) : null}
-
-      <div className="task-grid" aria-busy={isLoading}>
+      <div className="task-grid" ref={wallRef} aria-busy={isLoading}>
         {!isLoading && displayedTaskItems.length === 0 ? (
           <p className="empty-copy board-empty">
             {!hasWorkspace
@@ -806,62 +806,39 @@ export function TaskBoard({
                     t={t}
                   />
                 )}
-                <span className="task-card-meta">
-                  {taskItem.status ? (
-                    <TaskMetaChip
-                      icon="status"
-                      label={t('status')}
-                      style={getContextChipStyle(statusColors[taskItem.status] ?? null)}
-                      value={taskItem.status}
-                    />
-                  ) : null}
-                  <span title={`${t('lastUpdated')}: ${formatRelativeDate(taskItem.lastTouchedAt)}`}>
-                    <Icon name="clock" />
-                    {formatRelativeDate(taskItem.lastTouchedAt)}
-                  </span>
-                  {taskItem.followUpAt ? (
-                    <span
-                      className="follow-up-chip"
-                      data-tone={getFollowUpTone(taskItem.followUpAt)}
-                      title={`${t('followUpDate')}: ${formatFullDate(taskItem.followUpAt)}`}
-                    >
-                      <Icon name="calendarX" />
-                      {t('followUp')} {formatFullDate(taskItem.followUpAt)}
-                    </span>
-                  ) : null}
-                </span>
-                <TaskBadges taskItem={taskItem} t={t} />
-                <span className="task-card-created">
-                  {taskCategoryNames.length > 0 && selectedProjectIds.length === 0 ? (
-                    <span
-                      className="task-card-category-markers"
-                      title={`${t('category')}: ${taskCategoryNames.join(', ')}`}
-                    >
-                      <Icon name="tag" />
-                      {taskCategoryNames.map((categoryName) => {
-                        const categoryProject = projectByName.get(categoryName.toLowerCase()) ?? null;
-
-                        return (
-                          <span
-                            aria-hidden="true"
-                            className="task-card-category-dot"
-                            key={categoryName}
-                            style={getContextChipStyle(categoryProject?.color ?? null)}
-                          />
-                        );
-                      })}
-                    </span>
-                  ) : null}
-                  {taskItem.archivedAt ? (
-                    <time dateTime={taskItem.archivedAt}>
-                      {t('archivedOn')} {formatFullDate(taskItem.archivedAt)}
-                    </time>
-                  ) : (
-                    <span title={`${t('created')}: ${formatFullDate(taskItem.createdAt)}`}>
-                      {formatFullDate(taskItem.createdAt)}
+                <div className="paper-tags">
+                  {taskItem.status && (
+                    <span className="paper-status" title={t('status')} style={getContextChipStyle(statusColors[taskItem.status] ?? null)}>
+                      <Icon name="status" />{taskItem.status}
                     </span>
                   )}
-                </span>
+                  {taskCategoryNames.length > 0 && (
+                    <span className="paper-categories" title={taskCategoryNames.join(', ')}>
+                      <Icon name="tag" />
+                      {taskCategoryNames.slice(0, 2).map(name => (
+                        <span key={name} style={getContextChipStyle(projectByName.get(name.toLowerCase())?.color ?? null)}>{name}</span>
+                      ))}
+                      {taskCategoryNames.length > 2 && <b>+{taskCategoryNames.length - 2}</b>}
+                    </span>
+                  )}
+                </div>
+                <footer className="paper-dates">
+                  {taskItem.archivedAt ? (
+                    <time dateTime={taskItem.archivedAt}><Icon name="archive" />{t('archivedOn')} {formatFullDate(taskItem.archivedAt)}</time>
+                  ) : (
+                    <>
+                      <time dateTime={taskItem.lastTouchedAt} title={t('lastUpdated') + ' ' + formatFullDate(taskItem.lastTouchedAt)}>
+                        <Icon name="clock" />{formatRelativeDate(taskItem.lastTouchedAt)}
+                      </time>
+                      {taskItem.followUpAt && (
+                        <time className="follow-up-chip" data-tone={getFollowUpTone(taskItem.followUpAt)}
+                          dateTime={taskItem.followUpAt} title={t('followUpDate')}>
+                          <Icon name="calendarX" />{formatFullDate(taskItem.followUpAt)}
+                        </time>
+                      )}
+                    </>
+                  )}
+                </footer>
               </div>
 
               {isExpanded ? (
@@ -921,6 +898,7 @@ export function TaskBoard({
                       projects={projects}
                       statusOptions={statusOptions}
                       statusColors={statusColors}
+                      boardColor={boardAccent(selectedTask.workspaceId, focusedTaskWorkspace?.color)}
                       workspaceName={focusedTaskWorkspace?.name ?? workspace?.name ?? t('board')}
                       parentTaskTitle={parentTask?.title ?? null}
                       t={t}

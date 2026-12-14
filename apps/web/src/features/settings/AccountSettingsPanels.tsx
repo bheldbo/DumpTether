@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../../components/Icon';
 import { ModalFrame } from '../../components/ModalFrame';
 import { DeleteWorkspaceDialog } from '../../components/DeleteWorkspaceDialog';
 import { boardAccent } from '../../taskUtils';
+import { ColorPickerPopover } from '../../components/ColorPickerPopover';
 import { PasswordField } from '../auth/PasswordField';
 import { AccountRecoveryPanel } from '../auth/AccountRecoveryPanel';
 import {
@@ -1134,12 +1135,7 @@ export function SettingsPanel({
                 type="text"
                 value={statusDraft}
               />
-              <input
-                aria-label={t('statusColor')}
-                onChange={(event) => setStatusColorDraft(event.target.value)}
-                type="color"
-                value={statusColorDraft}
-              />
+              <ColorPickerPopover label={t('statusColor')} color={statusColorDraft} clearable={false} t={t} onChange={setStatusColorDraft} />
               <button className="icon-button" aria-label={t('addStatus')} disabled={!statusDraft.trim() || duplicateStatus} type="submit">
                 <Icon name="plus" />
               </button>
@@ -1148,15 +1144,9 @@ export function SettingsPanel({
             <div className="settings-chip-list">
               {configuredStatuses.map((status) => (
                 <span className="settings-chip settings-status-chip" key={status.name}>
-                  <input
-                    aria-label={`${t('statusColor')}: ${status.name}`}
-                    onChange={(event) => onSaveStatusOptions(configuredStatuses.map((candidate) =>
-                      candidate.name === status.name
-                        ? { ...candidate, color: event.target.value }
-                        : candidate))}
-                    type="color"
-                    value={status.color}
-                  />
+                  <ColorPickerPopover label={status.name} color={status.color} clearable={false} t={t}
+                    onChange={color => onSaveStatusOptions(configuredStatuses.map(candidate =>
+                      candidate.name === status.name ? { ...candidate, color } : candidate))} />
                   <span>{status.name}</span>
                   <button
                     className="tiny-icon-button"

@@ -1,95 +1,36 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { type Translate } from '../localization';
+import type { Translate } from '../localization';
 import { colorChoices, defaultPaperColor, isHexColor, mergeColorOptions } from '../taskUtils';
+import './ColorPickerPopover.css';
 
-export function ColorPickerPopover({
-  color,
-  colorOptions,
-  label,
-  onChange,
-  placement = 'below',
-  t,
-}: {
+export function ColorPickerPopover({ color, colorOptions = [], label, onChange, t, clearable = true }: {
   color: string;
   colorOptions?: string[];
   label: string;
   onChange: (color: string) => void;
-  placement?: 'below' | 'left' | 'leftWide';
   t: Translate;
+  clearable?: boolean;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [draftColor, setDraftColor] = useState('');
-  const draftColorRef = useRef('');
-  const onChangeRef = useRef(onChange);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const selectedColor = isHexColor(color) ? color : defaultPaperColor;
-  const choices = useMemo(
-    () => mergeColorOptions(colorOptions ?? [], colorChoices, color ? [color] : []),
-    [color, colorOptions],
-  );
-
-  useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return undefined;
-    }
-
-    const initialColor = isHexColor(color) ? color.toUpperCase() : selectedColor;
-    draftColorRef.current = initialColor;
-    setDraftColor(initialColor);
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        popoverRef.current &&
-        event.target instanceof Node &&
-        !popoverRef.current.contains(event.target)
-      ) {
-        const nextColor = draftColorRef.current.trim().toUpperCase();
-        onChangeRef.current(isHexColor(nextColor) ? nextColor : '');
-        setIsOpen(false);
-      }
-    };
-
-    window.addEventListener('pointerdown', handlePointerDown);
-
-    return () => window.removeEventListener('pointerdown', handlePointerDown);
-  }, [color, isOpen, selectedColor]);
-
-  const updateDraftColor = (nextColor: string) => {
-    draftColorRef.current = nextColor;
-    setDraftColor(nextColor);
-  };
-
-  const commitColor = () => {
-    const nextColor = draftColorRef.current.trim().toUpperCase();
-    onChange(isHexColor(nextColor) ? nextColor : '');
-    setIsOpen(false);
-  };
-
-  const cancelColor = () => {
-    updateDraftColor(isHexColor(color) ? color.toUpperCase() : selectedColor);
-    setIsOpen(false);
+  const panel = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState('');
+  const [custom, setCustom] = useState(defaultPaperColor);
+  const choices = mergeColorOptions(colorChoices, colorOptions, color ? [color] : []);
+  const commit = (value: string) => {
+    panel.current?.close();
+    onChange(value);
   };
 
   return (
-    <div
-      className="color-popover"
-      data-placement={placement}
-      onClick={(event) => event.stopPropagation()}
-      onPointerDown={(event) => event.stopPropagation()}
-      ref={popoverRef}
-    >
+    <div className="color-popover" onClick={event => event.stopPropagation()}>
       <button
-        aria-expanded={isOpen}
         aria-label={label}
+        aria-haspopup="dialog"
         className="color-trigger"
-        onClick={(event) => {
-          event.stopPropagation();
-          setIsOpen((open) => !open);
+        onClick={() => {
+          setDraft(color.toUpperCase());
+          setCustom(isHexColor(color) ? color : defaultPaperColor);
+          panel.current?.showModal();
         }}
         style={{ '--picker-color': color || '#FFFFFF' } as CSSProperties}
         title={label}
@@ -98,88 +39,40 @@ export function ColorPickerPopover({
         <span className="color-trigger-dot" />
         <Icon name="edit" />
       </button>
-      {isOpen ? (
-        <div className="color-popover-panel">
-          <div className="color-swatch-row" aria-label={label}>
-            {choices.map((choice) => (
-              <button
-                aria-label={`Use ${choice}`}
-                className="color-swatch"
-                data-selected={draftColor.toUpperCase() === choice}
-                key={choice}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  updateDraftColor(choice);
-                  onChange(choice);
-                  setIsOpen(false);
-                }}
-                style={{ backgroundColor: choice }}
-                type="button"
-              />
+      <dialog ref={panel} className="ink-palette" aria-label={label}
+        onKeyDown={event => {
+          event.stopPropagation();
+          if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+            event.preventDefault();
+            if (isHexColor(draft)) commit(draft);
+          }
+        }}
+        onClick={event => { if (event.target === event.currentTarget) panel.current?.close(); }}>
+        <div>
+          <header>
+            <strong>{label}</strong>
+            <button type="button" aria-label={t('close')} onClick={() => panel.current?.close()}><Icon name="close" /></button>
+          </header>
+          <div className="ink-choices">
+            {choices.map(choice => (
+              <button type="button" aria-label={choice} aria-pressed={draft.toUpperCase() === choice}
+                style={{ backgroundColor: choice }} key={choice} onClick={() => commit(choice)} />
             ))}
-            <span className="color-popover-code">{draftColor || t('noColor')}</span>
           </div>
-          <div className="custom-color-row">
-            <input
-              aria-label="Custom color"
-              onChange={(event) => updateDraftColor(event.target.value.toUpperCase())}
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-              type="color"
-              value={isHexColor(draftColor) ? draftColor : selectedColor}
-            />
-            <input
-              aria-label={t('taskColor')}
-              className="custom-color-input"
-              onChange={(event) => updateDraftColor(event.target.value.toUpperCase())}
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-              placeholder={defaultPaperColor}
-              type="text"
-              value={draftColor}
-            />
+          <div className="ink-custom">
+            <input type="color" aria-label={t('color')} value={custom}
+              onChange={event => { setCustom(event.target.value); setDraft(event.target.value.toUpperCase()); }} />
+            <input type="text" aria-label="HEX" maxLength={7} placeholder="#RRGGBB"
+              value={draft} onChange={event => {
+                const value = event.target.value.toUpperCase();
+                setDraft(value);
+                if (isHexColor(value)) setCustom(value);
+              }} />
+            <button type="button" disabled={!isHexColor(draft)} onClick={() => commit(draft)}>{t('save')}</button>
           </div>
-          <div className="color-popover-actions">
-            <button
-              className="tiny-icon-button"
-              disabled={!isHexColor(draftColor)}
-              onClick={(event) => {
-                event.stopPropagation();
-                commitColor();
-              }}
-              title={t('saved')}
-              type="button"
-            >
-              <Icon name="check" />
-            </button>
-            <button
-              className="tiny-icon-button"
-              onClick={(event) => {
-                event.stopPropagation();
-                cancelColor();
-              }}
-              title={t('cancel')}
-              type="button"
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-          {color ? (
-            <button
-              className="clear-color-button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onChange('');
-                setIsOpen(false);
-              }}
-              type="button"
-            >
-              {t('clearColor')}
-            </button>
-          ) : null}
+          {clearable && <button className="ink-clear" type="button" onClick={() => commit('')}>{t('clearColor')}</button>}
         </div>
-      ) : null}
+      </dialog>
     </div>
   );
 }
-

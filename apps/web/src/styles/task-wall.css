@@ -1103,10 +1103,10 @@ button.member-chip:hover {
   min-height: 40px;
   min-width: 0;
   padding: 0 10px;
-  border: 1px solid #d3dce2;
-  border-radius: 7px;
+  border: 1px solid #19233770;
+  border-radius: 6px;
   background-color: white;
-  color: #405262;
+  color: var(--dt-ink);
   font-size: .85rem;
   font-weight: 500;
   text-overflow: ellipsis;

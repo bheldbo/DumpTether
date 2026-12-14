@@ -1,0 +1,67 @@
+.color-popover .color-trigger {
+  opacity: 1;
+  background: white;
+  border: 1px solid #19233748;
+  border-radius: 6px;
+  min-height: 34px;
+  min-width: 34px;
+  padding: 4px;
+}
+.color-popover .color-trigger-dot {
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  border: 1px solid #19233760;
+  box-shadow: none;
+}
+.color-popover .color-trigger > .icon { display: none; }
+.color-popover dialog.ink-palette {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(352px, calc(100vw - 24px));
+  max-height: calc(100dvh - 28px);
+  overscroll-behavior: contain;
+  padding: 0;
+  color: var(--dt-ink);
+  background: white;
+  border: var(--dt-edge);
+  box-shadow: var(--dt-shadow);
+  border-radius: 10px;
+  text-align: left;
+  font-size: .94rem;
+  white-space: normal;
+}
+.ink-palette::backdrop { background: #19233765; }
+.ink-palette > div { display: grid; gap: 16px; padding: 16px; }
+.ink-palette header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  margin: -16px -16px 0;
+  padding: 10px 14px;
+  background: var(--dt-paper);
+  border-bottom: var(--dt-edge);
+}
+.color-popover .ink-palette button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: auto;
+  min-height: 38px;
+  min-width: 36px;
+  border-radius: 6px;
+  border: 1px solid #19233766;
+  background: white;
+  color: var(--dt-ink);
+  padding: 4px 8px;
+  font-weight: 650;
+}
+.ink-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(36px,1fr)); gap: 9px; padding: 4px; }
+.ink-choices button:is([aria-pressed=true],:hover) { outline: 2px solid var(--dt-ink); outline-offset: 2px; }
+.ink-custom { display: grid; gap: 6px; grid-template-columns: 42px minmax(0,1fr) auto; }
+.color-popover .ink-custom input { padding: 4px; min-height: 42px; width: 100%; height: auto; font-size: 1rem; }
+.color-popover .ink-custom button { background: var(--dt-blue); color: white; }
+.color-popover .ink-palette .ink-clear { border-color: var(--dt-line); color: var(--dt-blue-dark); }

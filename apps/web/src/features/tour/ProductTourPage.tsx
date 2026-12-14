@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { isDesktopRuntime } from '../../clientRuntime';
 import { TourMembers, TourTaskCard, TourTaskDetail } from './TourTaskViews';
 import type { AddTaskTimelineEntryRequest } from '../../types';
+import { usePackedWall } from '../task-wall/usePackedWall';
+import { ColorPickerPopover } from '../../components/ColorPickerPopover';
 import { Icon } from '../../components/Icon';
 import type { Translate } from '../../localization';
 import { getSidebarStyle } from '../../taskUtils';
@@ -238,6 +240,7 @@ function TourWall({ onCreate, board, boards, category, color, followUp, onAddNot
   t: Translate;
   visibleTasks: TourTask[];
 }) {
+  const wallRef = usePackedWall(!selectedTask, visibleTasks);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [showSharing, setShowSharing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -253,10 +256,7 @@ function TourWall({ onCreate, board, boards, category, color, followUp, onAddNot
               onClick={() => onSelectBoard(candidate.id)}
               type="button"
             >
-              <span className="folder-label">
-                {candidate.id === board.id && <Icon name="check" />}
-                {candidate.name}
-              </span>
+              <span className="folder-label">{candidate.name}</span>
               {candidate.members.length > 1 && (
                 <span className="tour-shared-board-icon" title={t('tourSharedBoardTooltip')}><Icon name="users" /></span>
               )}
@@ -302,7 +302,7 @@ function TourWall({ onCreate, board, boards, category, color, followUp, onAddNot
             </div>
             <select aria-label={t('followUp')} onChange={(event) => onFollowUp(event.target.value as typeof followUp)} value={followUp}><option value="all">{t('anyFollowUp')}</option><option value="soon">{t('tourDueSoon')}</option><option value="overdue">{t('tourOverdue')}</option></select>
           </div>
-          <div className="tour-task-grid">
+          <div className="tour-task-grid" ref={wallRef}>
             {visibleTasks.map((task) => (
               <TourTaskCard key={task.id} task={task} t={t} onOpen={onSelectTask} expanded={Boolean(expandedCards[task.id])}
                 onToggle={() => setExpandedCards((previous) => ({ ...previous, [task.id]: !previous[task.id] }))} />
@@ -359,11 +359,11 @@ function TourPreferences({ account, t }: { account: boolean; t: Translate }) {
             {active === 'statuses' && (
               <div className="settings-chip-list">
                 {[t('tourStatusActive'), t('tourStatusWaiting'), t('tourStatusDone')].map((name, index) => (
-                  <label key={name} className="settings-status-chip">
-                    <input type="color" value={colors[index]} onChange={(event) =>
-                      setColors(colors.map((value, i) => i === index ? event.target.value : value))} />
+                  <span key={name} className="settings-status-chip">
+                    <ColorPickerPopover label={name} color={colors[index]} t={t} clearable={false}
+                      onChange={color => setColors(colors.map((value, i) => i === index ? color : value))} />
                     {name}
-                  </label>
+                  </span>
                 ))}
               </div>
             )}

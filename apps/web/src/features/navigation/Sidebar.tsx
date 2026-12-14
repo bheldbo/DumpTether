@@ -346,8 +346,14 @@ export function Sidebar({
       return;
     }
 
-    await onUpdateWorkspace(editingWorkspaceId, { name: trimmedName });
-    cancelWorkspaceEdit();
+    if (workspaceIsSubmitting) return;
+    setWorkspaceIsSubmitting(true);
+    try {
+      await onUpdateWorkspace(editingWorkspaceId, { name: trimmedName });
+      cancelWorkspaceEdit();
+    } finally {
+      setWorkspaceIsSubmitting(false);
+    }
   };
 
   return (
@@ -527,32 +533,14 @@ export function Sidebar({
                       type="text"
                       value={editingWorkspaceName}
                     />
-                    <button
-                      className="tiny-icon-button"
-                      disabled={!editingWorkspaceName.trim()}
-                      title={t('saved')}
-                      type="submit"
-                    >
-                      <Icon name="check" />
-                    </button>
-                    <button
-                      className="tiny-icon-button"
-                      onClick={cancelWorkspaceEdit}
-                      title={t('cancel')}
-                      type="button"
-                    >
-                      <Icon name="close" />
-                    </button>
-                    {canDelete ? (
-                      <button
-                        className="tiny-icon-button danger-icon-button"
-                        onClick={() => setPendingDeleteWorkspace(candidate)}
-                        title={t('deleteBoard')}
-                        type="button"
-                      >
-                        <Icon name="trash" />
+                    <button disabled={!editingWorkspaceName.trim() || workspaceIsSubmitting} type="submit">{t('save')}</button>
+                    <button disabled={workspaceIsSubmitting} onClick={cancelWorkspaceEdit} type="button">{t('cancel')}</button>
+                    {canDelete && (
+                      <button className="folder-delete" disabled={workspaceIsSubmitting}
+                        onClick={() => setPendingDeleteWorkspace(candidate)} type="button">
+                        <Icon name="trash" />{t('deleteBoard')}
                       </button>
-                    ) : null}
+                    )}
                   </form>
                 ) : (
                   <button
@@ -570,7 +558,6 @@ export function Sidebar({
                     type="button"
                   >
                     <span className="folder-label">
-                      {workspace?.id === candidate.id && <Icon name="check" />}
                       <span className="nav-label">{sidebarIsCollapsed
                         ? Array.from(candidate.name.trim())[0]?.toLocaleUpperCase()
                         : formatWorkspaceName(candidate.name, t)}</span>
