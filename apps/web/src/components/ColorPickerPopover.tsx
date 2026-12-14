@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { type Translate } from '../localization';
-import { colorChoices, isHexColor, mergeColorOptions } from '../taskUtils';
+import { colorChoices, defaultPaperColor, isHexColor, mergeColorOptions } from '../taskUtils';
 
 export function ColorPickerPopover({
   color,
@@ -23,7 +23,7 @@ export function ColorPickerPopover({
   const draftColorRef = useRef('');
   const onChangeRef = useRef(onChange);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const selectedColor = isHexColor(color) ? color : '#FDE68A';
+  const selectedColor = isHexColor(color) ? color : defaultPaperColor;
   const choices = useMemo(
     () => mergeColorOptions(colorOptions ?? [], colorChoices, color ? [color] : []),
     [color, colorOptions],
@@ -134,7 +134,7 @@ export function ColorPickerPopover({
               onChange={(event) => updateDraftColor(event.target.value.toUpperCase())}
               onClick={(event) => event.stopPropagation()}
               onPointerDown={(event) => event.stopPropagation()}
-              placeholder="#FDE68A"
+              placeholder={defaultPaperColor}
               type="text"
               value={draftColor}
             />

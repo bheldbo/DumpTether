@@ -16,7 +16,7 @@ import {
   isOwnerRole,
 } from '../../appUtils';
 import { type Translate } from '../../localization';
-import { colorChoices, mergeColorOptions } from '../../taskUtils';
+import { boardAccent, colorChoices, mergeColorOptions } from '../../taskUtils';
 import type {
   CreateWorkspaceInvitationRequest,
   ProjectResponse,
@@ -173,7 +173,7 @@ export function WorkspaceHeader({
     <>
       <header
         className="workspace-header wall-heading"
-        style={{ '--workspace-color': workspace?.color || '#93b7ad' } as CSSProperties}
+        style={{ '--workspace-color': workspace ? boardAccent(workspace.id, workspace.color) : 'var(--dt-blue)' } as CSSProperties}
       >
         <div className="wall-heading-main">
           <div className="workspace-title-row wall-heading-title">

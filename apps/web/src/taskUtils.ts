@@ -37,13 +37,15 @@ export const emptyTaskWallFilters: TaskWallFilters = {
   sharedWithMe: false,
 };
 
+export const defaultPaperColor = '#FFED76';
+
 export const colorChoices = [
-  '#FDE68A',
-  '#FCA5A5',
-  '#93C5FD',
-  '#86EFAC',
-  '#C4B5FD',
-  '#FDBA74',
+  defaultPaperColor,
+  '#FF929C',
+  '#7BCBFF',
+  '#70E9A5',
+  '#C8A6FF',
+  '#FFB358',
   '#CBD5E1',
 ];
 
@@ -201,7 +203,7 @@ export function taskWallFiltersAreActive(filters: TaskWallFilters) {
 }
 
 export function getTaskCardStyle(color: string | null) {
-  const taskColor = color && isHexColor(color) ? color : '#FFF3A6';
+  const taskColor = color && isHexColor(color) ? color : defaultPaperColor;
   const textColor = getReadableTextColor(taskColor);
 
   return {
@@ -240,10 +242,19 @@ export function getWorkspaceHeaderStyle(workspaceColor: string | null) {
   } as CSSProperties;
 }
 
+// An unset board color stays consistent across views, renames and reordering.
+const folderColors = ['#ef4444', '#ffdf3b', '#20b466', '#3695fa', '#9d77ff', '#ff9935'];
+
+export function boardAccent(id: string, color?: string | null) {
+  if (color && isHexColor(color)) return color;
+  const index = Array.from(id).reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return folderColors[index % folderColors.length];
+}
+
 export function getSidebarStyle(workspaceColor: string | null) {
   const baseColor = workspaceColor && isHexColor(workspaceColor)
     ? workspaceColor
-    : '#184C48';
+    : '#0964BE';
 
   return {
     '--sidebar-workspace-color': baseColor,

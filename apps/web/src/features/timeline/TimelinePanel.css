@@ -1,16 +1,40 @@
-.notes-panel { min-width: 0; align-content: start; }
-.notes-panel .section-heading { color: #253444; }
+.timeline-panel.notes-panel {
+  min-width: 0;
+  align-content: start;
+  border: 1px solid var(--dt-ink);
+  border-radius: 6px;
+  box-shadow: 2px 3px 0 #19233729;
+}
+
+.notes-panel .section-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--dt-ink);
+  font-size: 1rem;
+}
+
+.note-count-label {
+  min-width: 22px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--dt-blue-light);
+  color: var(--dt-blue-dark);
+  font-size: .75rem;
+  text-align: center;
+}
+
 .timeline-form {
   display: grid;
-  border: 1px solid #bac9d2;
+  border: 1px solid #93aac0;
   border-radius: 8px;
   background: white;
   overflow: hidden;
 }
 
 .timeline-form:focus-within {
-  border-color: #18665b;
-  box-shadow: 0 0 0 3px #18665b1a;
+  border-color: var(--dt-blue);
+  box-shadow: 0 0 0 3px #0964be20;
 }
 
 .timeline-form textarea {
@@ -26,17 +50,18 @@
   justify-content: space-between;
   flex-wrap: wrap;
   padding: 4px 8px 6px 12px;
-  background: #f6f9fa;
+  background: #f2f8ff;
 }
 
 .timeline-form-footer button {
-  background: #185e55;
+  background: var(--dt-blue);
   color: white;
-  border: 0;
+  border: 1px solid var(--dt-ink);
+  border-radius: 5px;
   font-size: .87rem;
 }
 
-.timeline-form-footer button:enabled:hover { background: #124a43; }
+.timeline-form-footer button:enabled:hover { background: var(--dt-blue-dark); }
 
 .entry-unsaved-copy {
   color: #9d342f;
@@ -44,7 +69,7 @@
   font-weight: 700;
 }
 
-.note-edit[data-dirty="true"] textarea { outline-color: #18665b; }
+.note-edit[data-dirty="true"] textarea { outline-color: var(--dt-blue); }
 
 .timeline-list {
   display: grid;
@@ -58,10 +83,10 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 10px;
   align-items: center;
-  padding: 6px 0;
+  padding: 8px 0;
 }
 
-.note-entry + .note-entry { border-top: 1px solid #e3eaed; }
+.note-entry + .note-entry { border-top: 1px solid #d0e0ef; }
 .note-content { grid-column: 1; grid-row: 1; }
 .note-entry-time { grid-column: 2; grid-row: 1; }
 .note-entry .icon-button { width: 38px; height: 38px; }
@@ -121,7 +146,7 @@
 .note-undo-button {
   display: inline-grid;
   place-items: center;
-  color: #315955;
+  color: var(--dt-blue-dark);
 }
 
 .note-undo-button .icon {
@@ -130,15 +155,25 @@
 }
 
 .note-entry-time {
+  position: relative;
   min-height: 20px;
   display: inline-flex;
   gap: 8px;
   align-items: center;
 }
 
+.note-entry-time:has(.entry-unsaved-copy, .entry-saving-copy) time {
+  visibility: hidden;
+}
+
+.note-entry-time :is(.entry-unsaved-copy, .entry-saving-copy) {
+  position: absolute;
+  inset-inline-end: 4px;
+}
+
 .note-entry time,
 .note-entry-time {
-  color: #667586;
+  color: #53677a;
   font-size: 0.78rem;
 }
 
@@ -149,7 +184,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #1f2c39;
+  color: var(--dt-ink);
   text-align: left;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -158,13 +193,13 @@
 
 button.note-body:hover,
 button.note-body:focus-visible {
-  color: #184c48;
+  color: var(--dt-blue-dark);
   text-decoration: underline;
 }
 
 .note-edit {
   line-height: 1.45;
-  color: #1f2c39;
+  color: var(--dt-ink);
 }
 
 .entry-saving-copy {
@@ -172,7 +207,7 @@ button.note-body:focus-visible {
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: #22a06b;
+  background: var(--dt-green);
   box-shadow: 0 0 0 3px rgba(34, 160, 107, 0.12);
   opacity: 0.8;
 }
@@ -194,6 +229,7 @@ button.note-body:focus-visible {
   align-items: center;
   cursor: pointer;
   min-height: 36px;
+  color: var(--dt-ink);
 }
 
 .note-content input[type="checkbox"],
@@ -203,13 +239,19 @@ button.note-body:focus-visible {
   min-height: 0;
   flex-shrink: 0;
   margin: 2px 0 0;
-  accent-color: #18665b;
+  accent-color: var(--dt-blue);
   cursor: pointer;
 }
 
+.note-content input:disabled { cursor: default; }
+.note-entry .note-delete-button:hover { background: #ffece9; color: #a52820; }
 .note-entry[data-checked="true"] .note-body {
   text-decoration: line-through;
   color: #546372;
+}
+
+@container task (max-width: 340px) {
+  .timeline-form-footer button { flex: 1 1 100%; }
 }
 
 @container task (max-width: 520px) {
@@ -218,7 +260,9 @@ button.note-body:focus-visible {
     gap: 2px 8px;
     align-items: center;
   }
-  .note-entry-time { grid-column: 1; grid-row: 2; }
+  .note-entry-time { grid-column: 1; grid-row: 2; justify-self: start; }
+  .note-entry-time :is(.entry-unsaved-copy, .entry-saving-copy) { inset-inline: 3px auto; }
   .note-delete-cell { grid-column: 2; grid-row: 1 / span 2; }
+  .note-entry:has(.note-confirm-delete) .note-delete-cell { grid-column: 1 / -1; grid-row: 3; }
   .note-entry .note-delete-button { opacity: 1; }
 }

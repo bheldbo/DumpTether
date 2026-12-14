@@ -5,7 +5,40 @@
 }
 
 .task-grid .task-card[data-expanded="false"] {
-  box-shadow: inset 0 1px 0 #ffffff60, 0 2px 3px #202d3b16, 0 6px 12px #202d3b0d;
+  box-shadow: 3px 4px 0 #19233729, 0 7px 12px #1923370d;
+  overflow: visible;
+}
+
+.task-grid .task-card[data-expanded="false"]:has(.task-card-open:is(:hover, :focus-visible)) {
+  box-shadow: 3px 4px 0 #19233755, 0 7px 12px #19233717;
+}
+
+/* Keep the pin above the writing area, including at the narrowest card size. */
+.task-card[data-expanded="false"]:not([data-state="archived"])::before,
+.tour-task-card::before,
+.draft-paper::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  top: -8px;
+  left: calc(50% - 9px);
+  width: 14px;
+  height: 10px;
+  border: 2px solid var(--dt-ink);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 30% 25%, #ffffffa8 10%, transparent 18%), var(--pin-color, var(--dt-red));
+  box-shadow: 1px 3px 0 #1923374d;
+  transform: rotate(18deg);
+}
+
+.task-card-button :is(.task-card-meta > span, .note-count, .task-meta-chip) {
+  border-radius: 5px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.task-card-button .task-card-meta > span > .icon {
+  flex: none;
 }
 
 .task-card-button .task-card-latest {
@@ -36,7 +69,7 @@
 .task-card-subtask-heading > span { opacity: .8; }
 .subtask-total { margin-inline-start: .2em; font-variant-numeric: tabular-nums; }
 
-.task-card-subtask-list { display: grid; min-width: 0; gap: 4px; }
+.task-card-subtask-list { display: grid; min-width: 0; gap: 6px; }
 
 .task-card-subtask-notes button {
   position: relative;
@@ -52,12 +85,11 @@
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 5px 8px;
-  border: 1px solid var(--task-note-chip-border);
-  border-inline-start-width: 3px;
+  padding: 5px 17px 5px 8px;
+  border: 1px solid var(--dt-ink);
   border-radius: 2px;
-  background: linear-gradient(110deg, transparent 70%, #00000006), var(--task-note-color);
-  box-shadow: 0 1px 2px #202d3b20;
+  background: var(--task-note-color);
+  box-shadow: 2px 2px 0 #19233732;
   text-align: start;
   font-size: .82rem;
   font-weight: 620;
@@ -65,6 +97,17 @@
 }
 
 .task-card-subtask-notes .task-card-subtask-note { color: var(--task-note-text); }
+.task-card-subtask-note::after {
+  position: absolute;
+  content: '';
+  inset: 0 0 auto auto;
+  width: 12px;
+  height: 12px;
+  background: linear-gradient(45deg, #fff 42%, var(--dt-ink) 44% 51%, #ffffff59 53%);
+  border: solid var(--dt-ink);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 2px;
+}
 .task-card-subtask-note > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-card-subtask-note .checklist-progress { gap: .25em; font-size: .68rem; }
 .task-card-subtask-note progress { display: none; }
@@ -73,7 +116,7 @@
   min-height: 28px;
   padding: 2px 9px;
   border: 1px dashed currentColor;
-  border-radius: 12px;
+  border-radius: 5px;
   background: transparent;
   font: inherit;
   font-variant-numeric: tabular-nums;

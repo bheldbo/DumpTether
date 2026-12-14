@@ -4,6 +4,7 @@ import { TourMembers, TourTaskCard, TourTaskDetail } from './TourTaskViews';
 import type { AddTaskTimelineEntryRequest } from '../../types';
 import { Icon } from '../../components/Icon';
 import type { Translate } from '../../localization';
+import { getSidebarStyle } from '../../taskUtils';
 import { DraftTaskCard } from '../task-wall/DraftTaskCard';
 import { PanelNavigation, type PanelSection } from '../settings/PanelNavigation';
 import { GuidedTourOverlay } from './GuidedTourOverlay';
@@ -245,10 +246,22 @@ function TourWall({ onCreate, board, boards, category, color, followUp, onAddNot
     <div className="tour-workbench">
       <nav className="tour-board-switcher" aria-label={t('tourBoardsTitle')}>
         {boards.map((candidate) => (
-          <button aria-current={candidate.id === board.id ? 'page' : undefined} key={candidate.id} onClick={() => onSelectBoard(candidate.id)} type="button">
-            <span style={{ backgroundColor: candidate.color }} /><strong>{candidate.name}</strong>
-            {candidate.members.length > 1 ? <span className="tour-shared-board-icon" title={t('tourSharedBoardTooltip')}><Icon name="users" /></span> : null}
-          </button>
+          <div className="workspace-nav-row" key={candidate.id} style={getSidebarStyle(candidate.color)}>
+            <button
+              className="workspace-nav-item"
+              aria-current={candidate.id === board.id ? 'page' : undefined}
+              onClick={() => onSelectBoard(candidate.id)}
+              type="button"
+            >
+              <span className="folder-label">
+                {candidate.id === board.id && <Icon name="check" />}
+                {candidate.name}
+              </span>
+              {candidate.members.length > 1 && (
+                <span className="tour-shared-board-icon" title={t('tourSharedBoardTooltip')}><Icon name="users" /></span>
+              )}
+            </button>
+          </div>
         ))}
       </nav>
       <section className="tour-wall" style={{ '--tour-board-color': board.color } as React.CSSProperties}>
@@ -260,7 +273,6 @@ function TourWall({ onCreate, board, boards, category, color, followUp, onAddNot
           <header className="tour-wall-header">
             <div className="workspace-title-block">
               <div className="tour-wall-title-copy"><p className="detail-kicker">{t('tourExampleBoard')}</p><h2>{board.name}</h2><p>{board.story}</p></div>
-
             </div>
             <div className="tour-people">
               <TourMembers members={board.members} />
@@ -271,12 +283,13 @@ function TourWall({ onCreate, board, boards, category, color, followUp, onAddNot
             <button type="button" className="tour-create" onClick={onCreate}>
               <Icon name="plus" />{t('addTask')}
             </button>
+            <div className="tour-category-row" aria-label={t('category')}>
+              <button aria-pressed={category === 'all'} onClick={() => onCategory('all')} type="button">{t('allProjects')}</button>
+              {board.categories.map((candidate) => <button aria-pressed={category === candidate} key={candidate} onClick={() => onCategory(category === candidate ? 'all' : candidate)} type="button"><Icon name="tag" />{candidate}</button>)}
+            </div>
           </header>
           {showSharing && <p className="tour-example-note">{t('tourSharingHelp')} {t('tourExamplesOnly')}</p>}
-          <div className="tour-category-row" aria-label={t('category')}>
-            <button aria-pressed={category === 'all'} onClick={() => onCategory('all')} type="button">{t('allProjects')}</button>
-            {board.categories.map((candidate) => <button aria-pressed={category === candidate} key={candidate} onClick={() => onCategory(category === candidate ? 'all' : candidate)} type="button"><Icon name="tag" />{candidate}</button>)}
-          </div>
+
           <div className="tour-filter-bar" data-expanded={filtersOpen}>
             <label><span className="sr-only">{t('tourFilterPlaceholder')}</span><Icon name="search" /><input onChange={(event) => onSearch(event.target.value)} placeholder={t('tourFilterPlaceholder')} type="search" value={search} /></label>
             <button type="button" className="tour-filter-disclosure" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
@@ -315,7 +328,7 @@ function TourPreferences({ account, t }: { account: boolean; t: Translate }) {
   ];
   const [active, setActive] = useState(sections[0].key);
   const [sampleLanguage, setSampleLanguage] = useState('');
-  const [colors, setColors] = useState(['#7ac6b1', '#f7d185', '#b6bcea']);
+  const [colors, setColors] = useState(['#3695fa', '#ffdf3b', '#20b466']);
   const copy: Record<string, string> = {
     general: t('tourExamplesOnly'), statuses: t('tourStatusSettingsHelp'), cleanup: t('cleanupFuture'),
     profile: t('tourProfileBody'), notifications: t('emailNotificationsHelp'),
@@ -323,7 +336,7 @@ function TourPreferences({ account, t }: { account: boolean; t: Translate }) {
   };
   return (
     <section className="tour-example-panel">
-      <header>
+      <header className="panel-title">
         <Icon name={account ? 'user' : 'settings'} />
         <h2>{account ? t('account') : t('settings')}</h2>
       </header>

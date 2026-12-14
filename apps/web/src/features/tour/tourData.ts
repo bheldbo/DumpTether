@@ -3,14 +3,13 @@ import type { Translate } from '../../localization';
 export type TourSurface = 'wall' | 'settings' | 'account';
 export type TourBoardId = 'work' | 'home' | 'vacation';
 export type TourColor = 'yellow' | 'blue' | 'green' | 'pink';
-export const tourColors: Record<TourColor, string> = { yellow: '#fff1a8', blue: '#a9cdf8', green: '#a7e5be', pink: '#f5b6c5' };
+export const tourColors: Record<TourColor, string> = { yellow: '#ffed76', blue: '#7bcbff', green: '#70e9a5', pink: '#ff929c' };
 export type TourFollowUp = 'none' | 'soon' | 'overdue';
 
 export interface TourMember {
   id: string;
   name: string;
   role: string;
-  kind: 'person' | 'group';
 }
 
 export interface TourEntry {
@@ -59,7 +58,7 @@ export interface TourGuideStep {
 export function buildTourBoards(t: Translate): TourBoard[] {
   const bjarke = person('bjarke', t('tourBjarke'), t('tourOwner'));
   const frederikke = person('frederikke', t('tourFrederikke'), t('tourMember'));
-  const conferenceCrew = group('conference-crew', t('tourConferenceCrew'), t('tourGroup'));
+  const martin = person('martin', t('tourMartin'), t('tourMember'));
 
   function printSubtask(id: string, title: string, note: string, color: TourColor, done: boolean) {
     return task(id, title, note, '', t('tourConferenceCategory'), t(done ? 'tourStatusDone' : 'tourStatusActive'),
@@ -71,20 +70,20 @@ export function buildTourBoards(t: Translate): TourBoard[] {
       id: 'work',
       name: t('tourWorkBoard'),
       story: t('tourWorkStory'),
-      color: '#69c9bc',
+      color: '#3695fa',
       categories: [t('tourConferenceCategory'), t('tourOperationsCategory')],
-      members: [bjarke, frederikke, conferenceCrew],
+      members: [bjarke, frederikke, martin],
       tasks: [
-        task('poster', t('tourPosterTitle'), t('tourPosterNote'), t('tourPosterDescription'), t('tourConferenceCategory'), t('tourStatusWaiting'), 'blue', 'soon', t('tourFriday'), '2h', [bjarke, conferenceCrew], [
+        task('poster', t('tourPosterTitle'), t('tourPosterNote'), t('tourPosterDescription'), t('tourConferenceCategory'), t('tourStatusWaiting'), 'blue', 'soon', t('tourFriday'), '2h', [bjarke, martin], [
           entry('poster-1', t('tourPosterEntryOne'), t('tourBjarke'), t('tourToday')),
-          entry('poster-2', t('tourPosterEntryTwo'), t('tourConferenceCrew'), t('tourToday')),
+          entry('poster-2', t('tourPosterEntryTwo'), martin.name, t('tourToday')),
         ], [
           printSubtask('proof', t('tourProofTitle'), t('tourProofEntry'), 'yellow', true),
           printSubtask('logo', t('tourLogoTitle'), t('tourLogoEntry'), 'pink', false),
           printSubtask('paper', t('tourPaperTitle'), t('tourPaperEntry'), 'green', true),
           printSubtask('pickup', t('tourPickupTitle'), t('tourPickupEntry'), 'blue', false),
         ]),
-        task('catering', t('tourCateringTitle'), t('tourCateringNote'), t('tourCateringDescription'), t('tourConferenceCategory'), t('tourStatusActive'), 'yellow', 'overdue', t('tourYesterday'), '5h', [frederikke, conferenceCrew], [
+        task('catering', t('tourCateringTitle'), t('tourCateringNote'), t('tourCateringDescription'), t('tourConferenceCategory'), t('tourStatusActive'), 'yellow', 'overdue', t('tourYesterday'), '5h', [frederikke, martin], [
           entry('catering-1', t('tourCateringEntryOne'), t('tourFrederikke'), t('tourYesterday'), true),
           entry('catering-2', t('tourCateringEntryTwo'), t('tourBjarke'), t('tourToday'), false),
         ]),
@@ -101,7 +100,7 @@ export function buildTourBoards(t: Translate): TourBoard[] {
       id: 'home',
       name: t('tourHomeBoard'),
       story: t('tourHomeStory'),
-      color: '#f2ca67',
+      color: '#ffdf3b',
       categories: [t('tourHouseCategory'), t('tourShoppingCategory')],
       members: [bjarke, frederikke],
       tasks: [
@@ -119,7 +118,7 @@ export function buildTourBoards(t: Translate): TourBoard[] {
       id: 'vacation',
       name: t('tourVacationBoard'),
       story: t('tourVacationStory'),
-      color: '#8ebaf0',
+      color: '#20b466',
       categories: [t('tourTravelCategory'), t('tourPackingCategory')],
       members: [bjarke, frederikke],
       tasks: [
@@ -188,9 +187,5 @@ function entry(id: string, text: string, author: string, time: string, done?: bo
 }
 
 function person(id: string, name: string, role: string): TourMember {
-  return { id, name, role, kind: 'person' };
-}
-
-function group(id: string, name: string, role: string): TourMember {
-  return { id, name, role, kind: 'group' };
+  return { id, name, role };
 }

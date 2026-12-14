@@ -11,8 +11,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 0;
-  color: #263544;
+  min-height: 40px;
+  color: var(--dt-ink);
 }
 
 .subtask-wall__header h2 {
@@ -28,9 +28,10 @@
   display: inline-grid;
   place-items: center;
   padding: 0 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-  font-size: 0.67rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--subtask-wall-accent) 24%, white);
+  color: var(--dt-ink);
+  font-size: .75rem;
   font-weight: 780;
 }
 
@@ -40,7 +41,7 @@
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
-  color: #52706d;
+  color: var(--dt-blue);
   animation: subtask-wall-spin 850ms linear infinite;
 }
 
@@ -64,15 +65,14 @@
 
 .subtask-wall__card,
 .subtask-wall__composer-card {
-  --subtask-note-color: var(--subtask-wall-accent, #fff3a6);
   position: relative;
   min-width: 0;
   min-height: 110px;
-  border: 1px solid color-mix(in srgb, var(--subtask-note-color) 58%, #9aa9b5);
+  border: 1px solid var(--dt-ink);
   border-radius: 3px;
-  background: color-mix(in srgb, var(--subtask-note-color) 60%, #ffffff);
-  color: #18212c;
-  box-shadow: 0 7px 15px rgba(32, 45, 58, 0.09);
+  background: var(--task-note-color, var(--dt-paper));
+  color: var(--task-note-text, var(--dt-ink));
+  box-shadow: 2px 3px 0 #19233729;
 }
 
 .subtask-wall__card {
@@ -83,7 +83,7 @@
   gap: 8px;
   padding: 12px;
   text-align: left;
-  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+  transition: box-shadow 120ms ease;
 }
 
 .subtask-wall__card::after,
@@ -93,20 +93,20 @@
   bottom: 0;
   width: 18px;
   height: 18px;
-  background: linear-gradient(135deg, transparent 49%, rgba(255, 255, 255, 0.72) 50%);
+  background: linear-gradient(135deg, #fff 44%, var(--dt-ink) 45% 50%, #ffffff59 51%);
+  border: solid var(--dt-ink);
+  border-width: 1px 0 0 1px;
   content: '';
   pointer-events: none;
 }
 
 .subtask-wall__card:hover {
-  border-color: rgba(24, 76, 72, 0.48);
-  box-shadow: 0 10px 21px rgba(32, 45, 58, 0.13);
-  transform: translateY(-2px);
+  box-shadow: 3px 4px 0 #19233755;
 }
 
 .subtask-wall__card:focus-visible,
 .subtask-wall__add-card:focus-visible {
-  outline: 3px solid rgba(24, 76, 72, 0.28);
+  outline: 3px solid var(--dt-blue);
   outline-offset: 2px;
 }
 
@@ -128,8 +128,8 @@
   overflow: hidden;
   padding: 3px 7px;
   border: 1px solid rgba(24, 33, 44, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.56);
+  border-radius: 5px;
+  background: var(--task-note-chip-bg);
   font-size: 0.69rem;
   font-weight: 680;
   line-height: 1.15;
@@ -140,7 +140,7 @@
 .subtask-wall__latest {
   display: -webkit-box;
   overflow: hidden;
-  color: rgba(24, 33, 44, 0.72);
+  color: inherit;
   font-size: 0.75rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -149,12 +149,13 @@
 }
 
 .subtask-wall__card-meta {
+  padding-inline-end: 12px;
   margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
   align-items: center;
-  color: rgba(24, 33, 44, 0.72);
+  color: inherit;
   font-size: 0.68rem;
 }
 
@@ -174,20 +175,20 @@
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(24, 76, 72, 0.17);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--subtask-wall-accent, #fff1a8) 16%, rgba(255, 255, 255, 0.82));
-  color: #184c48;
-
-  transition: transform 120ms ease, background-color 120ms ease;
+  border: 1px solid var(--dt-ink);
+  border-radius: 6px;
+  background: var(--dt-blue);
+  color: white;
+  box-shadow: 1px 2px 0 var(--dt-ink);
 }
 
 .subtask-wall__add-card:hover {
-  background: color-mix(in srgb, var(--subtask-wall-accent, #fff1a8) 30%, #ffffff);
-  transform: translateY(-1px);
+  background: var(--dt-blue-dark);
 }
 
 .subtask-wall__composer-card {
+  background: var(--dt-paper);
+  color: var(--dt-ink);
   order: -1;
   width: 100%;
   display: grid;
@@ -211,7 +212,7 @@
 }
 
 .subtask-wall__composer-card input:focus-visible {
-  border-bottom-color: #184c48;
+  border-bottom-color: var(--dt-blue);
   outline: 0;
 }
 
@@ -221,10 +222,10 @@
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(24, 76, 72, 0.2);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.58);
-  color: #184c48;
+  border: 1px solid var(--dt-ink);
+  border-radius: 5px;
+  background: var(--dt-blue);
+  color: white;
 }
 
 .subtask-wall__composer-card button:disabled {
@@ -239,9 +240,9 @@
   align-content: center;
   gap: 8px;
   padding: 14px;
-  border: 1px dashed #c7d2dc;
+  border: 1px dashed #94a3b8;
   border-radius: 6px;
-  color: #637383;
+  color: #526273;
   text-align: center;
 }
 

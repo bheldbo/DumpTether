@@ -27,16 +27,12 @@
 
   .board-header,
   .detail-header,
-  .dialog-header,
   .section-heading {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .legal-notice-dialog .dialog-header {
-    align-items: flex-start;
-    flex-direction: row;
-  }
+  .dialog-backdrop { padding: 12px; }
 
   .dialog-actions {
     justify-content: stretch;

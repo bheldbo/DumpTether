@@ -132,6 +132,7 @@ export function WorkspaceMemberChip({
 }
 
 export function ShareDialog({
+  batch = false,
   revokeOnly = false,
   existingTaskShares,
   focusedTaskShareId = null,
@@ -149,6 +150,7 @@ export function ShareDialog({
   title,
   workspaceMembers = [],
 }: {
+  batch?: boolean;
   revokeOnly?: boolean;
   existingTaskShares: TaskItemShareResponse[];
   focusedTaskShareId?: string | null;
@@ -193,7 +195,7 @@ export function ShareDialog({
     event.preventDefault();
     const trimmedEmail = shareEmail.trim();
 
-    if (revokeOnly || !trimmedEmail) {
+    if (isSubmitting || revokeOnly || !trimmedEmail) {
       return;
     }
 
@@ -289,11 +291,8 @@ export function ShareDialog({
               <option value="Member">{t('roleMember')}</option>
               <option value="ReadOnly">{t('roleReadOnly')}</option>
             </select>
-            <button className="icon-button" disabled={!shareEmail.trim() || isSubmitting} type="submit">
-              <Icon name="check" />
-            </button>
-            <button className="icon-button" onClick={onClose} type="button">
-              <Icon name="close" />
+            <button disabled={!shareEmail.trim() || isSubmitting} type="submit">
+              {t(roleMode === 'workspace' ? 'inviteMember' : batch ? 'shareSelected' : 'shareTask')}
             </button>
           </form>
         )}
@@ -314,7 +313,7 @@ export function ShareDialog({
           </div>
         ) : null}
 
-        {error ? <p className="form-error">{error}</p> : null}
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
 
         {visibleWorkspaceMembers.length > 0 ||
         pendingInvitations.length > 0 ||
@@ -332,7 +331,7 @@ export function ShareDialog({
                   <Icon name={isOwner ? 'crown' : 'user'} />
                   <span className="share-person-copy">
                     <strong>{member.displayName || member.email}</strong>
-                    <small>{member.email}</small>
+                    {member.displayName && <small>{member.email}</small>}
                   </span>
                   <select
                     aria-label={t('shareRole')}

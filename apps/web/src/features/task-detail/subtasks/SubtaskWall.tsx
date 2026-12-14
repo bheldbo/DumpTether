@@ -1,5 +1,6 @@
 import { ChecklistProgress } from '../../../components/ChecklistProgress';
 import type { Translate } from '../../../localization';
+import { getTaskCardStyle } from '../../../taskUtils';
 import {
   type CSSProperties,
   type FormEvent,
@@ -138,9 +139,10 @@ export function SubtaskWall({
     <section
       className="subtask-wall"
       aria-labelledby={`subtasks-${parentTaskItemId}`}
-      style={{ '--subtask-wall-accent': accentColor || '#fff1a8' } as CSSProperties}
+      style={{ '--subtask-wall-accent': accentColor || 'var(--dt-paper)' } as CSSProperties}
     >
       <header className="subtask-wall__header">
+        <Icon name="subtasks" />
         <h2 id={`subtasks-${parentTaskItemId}`}>{strings.heading}</h2>
         <span className="subtask-wall__count">{subtasks.length}</span>
         {isLoading && subtasks.length > 0 ? (
@@ -186,16 +188,12 @@ export function SubtaskWall({
         <div className="subtask-wall__grid">
           {subtasks.map((subtask) => {
             const subtaskCount = subtask.subtaskCount ?? 0;
-            const style = {
-              '--subtask-note-color': subtask.color || undefined,
-            } as CSSProperties;
-
             return (
               <button
                 key={subtask.id}
                 type="button"
                 className="subtask-wall__card"
-                style={style}
+                style={getTaskCardStyle(subtask.color ?? null)}
                 onClick={() => onOpenSubtask(subtask)}
               >
                 <span className="subtask-wall__card-title">{subtask.title}</span>

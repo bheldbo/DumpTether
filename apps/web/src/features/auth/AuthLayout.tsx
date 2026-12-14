@@ -29,12 +29,7 @@ export function AuthLayout({ children, language, onChangeLanguage, onOpenTour, t
         </header>
         <div className="auth-sheet">
           <div className="auth-preview" aria-hidden="true">
-            <div className="auth-sample">
-              <strong>{t('sampleTask')}</strong>
-              <span><i><Icon name="check" /></i><s>{t('sampleStay')}</s></span>
-              <span><i />{t('sampleTravel')}</span>
-              <span><i />{t('samplePack')}</span>
-            </div>
+            <img alt="" src="/assets/dumptether-logo.png" />
           </div>
           <div className="auth-content">{children}</div>
         </div>
