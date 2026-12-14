@@ -14,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\DumpTether.Admin\DumpTether.Admin.csproj" />
     <ProjectReference Include="..\..\src\DumpTether.App\DumpTether.App.csproj" />
     <ProjectReference Include="..\..\src\DumpTether.Data\DumpTether.Data.csproj" />
     <ProjectReference Include="..\..\src\DumpTether.Data.Sqlite\DumpTether.Data.Sqlite.csproj" />

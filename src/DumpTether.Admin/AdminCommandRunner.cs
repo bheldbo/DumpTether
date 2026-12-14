@@ -1,5 +1,6 @@
 using DumpTether.App.Administration;
 using DumpTether.App.Auth;
+using System.Text.Json;
 
 namespace DumpTether.Admin;
 
@@ -27,6 +28,7 @@ internal sealed class AdminCommandRunner
             return (args[0].ToLowerInvariant(), args.ElementAtOrDefault(1)?.ToLowerInvariant()) switch
             {
                 ("stats", null) => await ShowStatisticsAsync(cancellationToken),
+                ("report", null) => await WriteReportAsync(cancellationToken),
                 ("users", "list") => await ListUsersAsync(args, cancellationToken),
                 ("users", "show") => await ShowUserAsync(args, cancellationToken),
                 ("users", "lock") => await LockUserAsync(args, cancellationToken),
@@ -47,6 +49,30 @@ internal sealed class AdminCommandRunner
             Console.Error.WriteLine($"Operation refused: {exception.Message}");
             return 3;
         }
+    }
+
+    private async Task<int> WriteReportAsync(CancellationToken cancellationToken)
+    {
+        var stats = await _service.GetStatisticsAsync(cancellationToken);
+        var users = await _service.ListUsersAsync(null, 500, cancellationToken);
+        var report = new
+        {
+            version = 1,
+            stats,
+            users = users.Select(user => new
+            {
+                user.Email,
+                user.IsActive,
+                confirmed = user.EmailConfirmedAt.HasValue,
+                user.ActiveSessionCount,
+                user.OwnedBoardCount,
+                user.CreatedAt,
+                user.LastLoginAt
+            })
+        };
+        await JsonSerializer.SerializeAsync(Console.OpenStandardOutput(), report,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web), cancellationToken);
+        return 0;
     }
 
     private async Task<int> ShowStatisticsAsync(CancellationToken cancellationToken)
@@ -254,6 +280,7 @@ internal sealed class AdminCommandRunner
         Console.WriteLine();
         Console.WriteLine("Read-only commands:");
         Console.WriteLine("  stats");
+        Console.WriteLine("  report   (JSON v1, statistics and up to 500 user summaries)");
         Console.WriteLine("  users list [--search text] [--limit 100]");
         Console.WriteLine("  users show <email>");
         Console.WriteLine();
