@@ -1,7 +1,10 @@
 .subtask-wall {
   min-width: 0;
   display: grid;
-  gap: 9px;
+  gap: 6px;
+  padding: 8px clamp(12px, 2cqi, 22px) 10px;
+  border-top: 1px solid #19233740;
+  background: color-mix(in srgb, var(--subtask-wall-accent) 15%, white);
   align-content: start;
 }
 
@@ -56,18 +59,21 @@
 
 .subtask-wall__grid {
   min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
-  gap: 9px;
-  align-items: stretch;
-  justify-content: start;
+  display: flex;
+  overflow-x: auto;
+  gap: 10px;
+  padding: 3px 3px 8px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
 }
 
 .subtask-wall__card,
 .subtask-wall__composer-card {
   position: relative;
   min-width: 0;
-  min-height: 110px;
+  flex: 0 0 min(202px, 82%);
+  scroll-snap-align: start;
+  min-height: 68px;
   border: 1px solid var(--dt-ink);
   border-radius: 3px;
   background: var(--task-note-color, var(--dt-paper));
@@ -80,8 +86,8 @@
   flex-direction: column;
   align-items: start;
   align-content: start;
-  gap: 8px;
-  padding: 12px;
+  gap: 3px;
+  padding: 8px 10px;
   text-align: left;
   transition: box-shadow 120ms ease;
 }
@@ -167,24 +173,7 @@
   padding: 0;
 }
 
-.subtask-wall__add-card {
-  margin-left: auto;
-  width: 38px;
-  height: 38px;
-  align-self: center;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--dt-ink);
-  border-radius: 6px;
-  background: var(--dt-blue);
-  color: white;
-  box-shadow: 1px 2px 0 var(--dt-ink);
-}
-
-.subtask-wall__add-card:hover {
-  background: var(--dt-blue-dark);
-}
+.subtask-wall__add-card { margin-left: 4px; }
 
 .subtask-wall__composer-card {
   background: var(--dt-paper);
@@ -251,7 +240,7 @@
   font-size: 0.82rem;
 }
 
-.subtask-wall__state--empty { min-height: 64px; }
+
 
 .subtask-wall__state--error {
   border-color: rgba(175, 62, 52, 0.28);
@@ -282,17 +271,13 @@
 
 @keyframes subtask-wall-spin { to { transform: rotate(360deg); } }
 
-@container task (max-width: 799px) {
-  .subtask-wall__grid {
-    display: flex;
-    gap: 10px;
-    overflow-x: auto;
-    padding: 4px 3px 12px;
-    scroll-snap-type: x proximity;
+.subtask-wall__grid:empty { display: none; }
+.subtask-wall__grid:has(.subtask-wall__state--empty) { padding: 0; }
+.subtask-wall__state--empty { min-height: 0; padding: 0; border: 0; }
+@container task (min-width: 580px) {
+  .subtask-wall:has(.subtask-wall__state--empty) {
+    grid-template-columns: auto minmax(0,1fr);
+    gap: 16px;
+    align-items: center;
   }
-  .subtask-wall__card, .subtask-wall__composer-card {
-    flex: 0 0 min(182px, 76%);
-    scroll-snap-align: start;
-  }
-  .subtask-wall__add-card { flex: none; }
 }

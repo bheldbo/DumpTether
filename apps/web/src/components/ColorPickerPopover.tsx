@@ -37,7 +37,7 @@ export function ColorPickerPopover({ color, colorOptions = [], label, onChange, 
         type="button"
       >
         <span className="color-trigger-dot" />
-        <Icon name="edit" />
+        <Icon name="palette" />
       </button>
       <dialog ref={panel} className="ink-palette" aria-label={label}
         onKeyDown={event => {

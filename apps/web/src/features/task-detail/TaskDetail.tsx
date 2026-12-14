@@ -177,29 +177,33 @@ export function TaskDetail({
   return (
     <section className="task-detail" aria-label={taskItem.title}>
       <header className="task-detail-header focused-header" style={getTaskCardStyle(taskItem.color)}>
-        <button
-          className="header-back-target"
-          aria-label={closeLabel}
-          title={closeLabel}
-          type="button"
-          onClick={() => void onClose()}
-        >
-          <Icon name="back" />
-          <span>{closeLabel}</span>
-        </button>
-        <nav className="task-detail-breadcrumb" style={{ borderTopColor: boardColor }} aria-label={t('taskPath')}>
-          <button onClick={() => void onOpenBoard()} type="button">{workspaceName}</button>
-          <span aria-hidden="true">›</span>
-          {taskItem.parentTaskItemId && (
-            <>
-              <button onClick={() => void onOpenParent()} type="button">
-                {parentTaskTitle ?? t('backToParent')}
-              </button>
-              <span aria-hidden="true">›</span>
-            </>
-          )}
-          <strong aria-current="page">{taskItem.title}</strong>
-        </nav>
+        <div className="task-folder-row">
+          <button
+            className="paper-action paper-action--quiet header-back-target"
+            aria-label={closeLabel}
+            title={closeLabel}
+            type="button"
+            onClick={() => void onClose()}
+          >
+            <Icon name="back" />
+            <span>{closeLabel}</span>
+          </button>
+          <nav className="task-detail-breadcrumb" aria-label={t('taskPath')}>
+            <button onClick={() => void onOpenBoard()} type="button" style={{ borderTopColor: boardColor }}>
+              <Icon name="folder" /><span>{workspaceName}</span>
+            </button>
+            <span aria-hidden="true">›</span>
+            {taskItem.parentTaskItemId && (
+              <>
+                <button onClick={() => void onOpenParent()} type="button">
+                  {parentTaskTitle ?? t('backToParent')}
+                </button>
+                <span aria-hidden="true">›</span>
+              </>
+            )}
+            <strong aria-current="page">{taskItem.title}</strong>
+          </nav>
+        </div>
         <TaskHeaderEditor
           readOnly={locked}
           onUpdateTaskItem={onUpdateTaskItem}
@@ -245,7 +249,7 @@ export function TaskDetail({
           {locked ? null : taskItem.parentTaskItemId ? (
             canDeleteSubtask ? (
               <button
-                className="danger-action"
+                className="paper-action paper-action--danger"
                 aria-label={t('deleteSubtask')}
                 title={t('deleteSubtask')}
                 onClick={() => setDeleteDialogIsOpen(true)}
@@ -257,7 +261,7 @@ export function TaskDetail({
             ) : null
           ) : (
             <button
-              className="secondary-action"
+              className="paper-action"
               aria-label={t('archiveAction')}
               title={t('archiveAction')}
               onClick={() => void onArchive()}
@@ -290,11 +294,11 @@ export function TaskDetail({
               <p>{t(taskItem.parentTaskItemId ? 'archivedSubtaskHelp' : 'archivedTaskHelp')}</p>
             </div>
             {taskItem.parentTaskItemId ? (
-              <button type="button" onClick={() => void onOpenParent()}>
+              <button className="paper-action paper-action--primary" type="button" onClick={() => void onOpenParent()}>
                 <Icon name="back" /> {t('backToParent')}
               </button>
             ) : canReopen ? (
-              <button type="button" onClick={() => setReopenDialogIsOpen(true)}>
+              <button className="paper-action paper-action--primary" type="button" onClick={() => setReopenDialogIsOpen(true)}>
                 <Icon name="undo" /> {t('reopenTask')}
               </button>
             ) : null}

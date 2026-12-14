@@ -1,0 +1,38 @@
+/* Shared controls on folder labels, task paper and the writing surface. */
+button.paper-action {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #19233742;
+  border-radius: 7px;
+  background: #ffffffbd;
+  color: var(--dt-ink);
+  font-size: .82rem;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.paper-action .icon { width: 17px; height: 17px; flex: none; }
+button.paper-action--primary {
+  background: var(--dt-blue);
+  border-color: #06488c;
+  box-shadow: 0 2px 0 #063b71;
+  color: white;
+}
+button.paper-action--quiet { background: transparent; border-color: transparent; }
+button.paper-action--danger { color: #962222; background: #fff4f1; border-color: #da9390; }
+button.paper-action--square { width: 36px; padding: 0; }
+button.paper-action:enabled:hover { background: white; border-color: var(--dt-ink); color: var(--dt-blue-dark); }
+button.paper-action--primary:enabled:hover { color: white; background: var(--dt-blue-dark); }
+button.paper-action--danger:enabled:hover { color: #851717; background: #ffe4df; border-color: currentColor; }
+button.paper-action:focus-visible { outline: 2px solid var(--dt-blue); outline-offset: 2px; }
+button.paper-action:active:enabled { box-shadow: none; }
+button.paper-action:disabled { cursor: default; opacity: .58; box-shadow: none; }
+@media (pointer: coarse) {
+  button.paper-action { min-height: 42px; }
+  button.paper-action--square { width: 42px; }
+}

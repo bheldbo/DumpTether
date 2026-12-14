@@ -11,6 +11,7 @@ export type IconName =
   | 'clock'
   | 'close'
   | 'crown'
+  | 'folder'
   | 'edit'
   | 'filter'
   | 'filterOff'
@@ -54,6 +55,7 @@ const iconPaths: Record<IconName, string> = {
   clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v5l3 2',
   close: 'M6 6l12 12M18 6 6 18',
   crown: 'M5 17h14l1-9-5 4-3-6-3 6-5-4 1 9Zm1 3h12',
+  folder: 'M3 19V5h7l2 3h9v11H3Zm0-9h18',
   edit: 'M4 20h4l10-10-4-4L4 16v4Zm12-16 4 4',
   filter: 'M3 5h18M3 12h18M3 19h18M8 3v4m8 3v4m-8 3v4',
   filterOff: 'M4 5h16l-6 7v4l-4 2v-6L4 5M3 3l18 18',

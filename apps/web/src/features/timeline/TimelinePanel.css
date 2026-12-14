@@ -1,9 +1,11 @@
 .timeline-panel.notes-panel {
   min-width: 0;
   align-content: start;
-  border: 1px solid var(--dt-ink);
-  border-radius: 6px;
-  box-shadow: 2px 3px 0 #19233729;
+  padding: 16px clamp(12px, 2cqi, 22px) 20px;
+  border: 0;
+  border-top: 1px solid #19233740;
+  border-radius: 0 0 8px 8px;
+  background: radial-gradient(circle, #5776951f 0.8px, transparent 1px) 0 0 / 16px 16px, #fffefa;
 }
 
 .notes-panel .section-heading h3 {
@@ -40,7 +42,10 @@
 .timeline-form textarea {
   border: 0;
   outline: none;
-  padding: 12px;
+  padding: 8px 12px;
+  line-height: 26px;
+  font-size: 1rem;
+  background: repeating-linear-gradient(transparent 0 25px, #dce8f4 25px 26px) 0 8px;
 }
 
 .timeline-form-footer {
@@ -53,15 +58,7 @@
   background: #f2f8ff;
 }
 
-.timeline-form-footer button {
-  background: var(--dt-blue);
-  color: white;
-  border: 1px solid var(--dt-ink);
-  border-radius: 5px;
-  font-size: .87rem;
-}
-
-.timeline-form-footer button:enabled:hover { background: var(--dt-blue-dark); }
+.timeline-form-footer .paper-action { min-width: 90px; }
 
 .entry-unsaved-copy {
   color: #9d342f;
@@ -251,7 +248,7 @@ button.note-body:focus-visible {
 }
 
 @container task (max-width: 340px) {
-  .timeline-form-footer button { flex: 1 1 100%; }
+  .timeline-form-footer .paper-action { flex: 1 1 100%; }
 }
 
 @container task (max-width: 520px) {
