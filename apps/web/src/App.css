@@ -10,3 +10,4 @@
 @import './features/settings/Preferences.css';
 @import './features/task-wall/DraftTaskCard.css';
 @import './features/auth/AuthLayout.css';
+@import './styles/paper-actions.css';

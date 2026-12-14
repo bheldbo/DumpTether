@@ -493,7 +493,7 @@ export function TaskShareStrip({
         ) : null}
         {!taskItem.archivedAt && (
           <button
-            className="tiny-icon-button task-share-trigger"
+            className="paper-action paper-action--square task-share-trigger"
             onClick={(event) => {
               event.stopPropagation();
               setFocusedTaskShareId(null);

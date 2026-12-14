@@ -1,9 +1,11 @@
 .timeline-panel.notes-panel {
   min-width: 0;
   align-content: start;
-  border: 1px solid var(--dt-ink);
-  border-radius: 6px;
-  box-shadow: 2px 3px 0 #19233729;
+  padding: 14px var(--sheet-inset) 18px;
+  border: 0;
+  border-top: 1px solid #19233740;
+  border-radius: 0 0 8px 8px;
+  background: radial-gradient(circle, #946f3021 0.8px, transparent 1px) 0 0 / 16px 16px, var(--writing-paper);
 }
 
 .notes-panel .section-heading h3 {
@@ -26,7 +28,7 @@
 
 .timeline-form {
   display: grid;
-  border: 1px solid #93aac0;
+  border: 1px solid #8197ae;
   border-radius: 8px;
   background: white;
   overflow: hidden;
@@ -40,7 +42,18 @@
 .timeline-form textarea {
   border: 0;
   outline: none;
-  padding: 12px;
+  --line: 1.625rem;
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  line-height: var(--line);
+  font-size: 1rem;
+  border-radius: 0;
+  background-image: linear-gradient(transparent calc(100% - 1px), #d7e5ef 0);
+  background-size: 100% var(--line);
+  background-position: 0 6px;
+  background-clip: content-box;
+  background-attachment: local;
 }
 
 .timeline-form-footer {
@@ -49,19 +62,11 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  padding: 4px 8px 6px 12px;
-  background: #f2f8ff;
+  padding: 6px 10px 8px 12px;
+  background: white;
 }
 
-.timeline-form-footer button {
-  background: var(--dt-blue);
-  color: white;
-  border: 1px solid var(--dt-ink);
-  border-radius: 5px;
-  font-size: .87rem;
-}
-
-.timeline-form-footer button:enabled:hover { background: var(--dt-blue-dark); }
+.timeline-form-footer .paper-action { min-width: 90px; }
 
 .entry-unsaved-copy {
   color: #9d342f;
@@ -243,6 +248,7 @@ button.note-body:focus-visible {
   cursor: pointer;
 }
 
+.note-checkbox-option input { margin-top: 0; }
 .note-content input:disabled { cursor: default; }
 .note-entry .note-delete-button:hover { background: #ffece9; color: #a52820; }
 .note-entry[data-checked="true"] .note-body {
@@ -251,7 +257,7 @@ button.note-body:focus-visible {
 }
 
 @container task (max-width: 340px) {
-  .timeline-form-footer button { flex: 1 1 100%; }
+  .timeline-form-footer .paper-action { flex: 1 1 100%; }
 }
 
 @container task (max-width: 520px) {

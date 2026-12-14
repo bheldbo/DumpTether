@@ -533,12 +533,17 @@ export function Sidebar({
                       type="text"
                       value={editingWorkspaceName}
                     />
-                    <button disabled={!editingWorkspaceName.trim() || workspaceIsSubmitting} type="submit">{t('save')}</button>
-                    <button disabled={workspaceIsSubmitting} onClick={cancelWorkspaceEdit} type="button">{t('cancel')}</button>
+                    <div className="folder-edit-actions">
+                      <button className="paper-action paper-action--quiet" disabled={workspaceIsSubmitting}
+                        onClick={cancelWorkspaceEdit} type="button">{t('cancel')}</button>
+                      <button className="paper-action paper-action--primary" disabled={!editingWorkspaceName.trim() || workspaceIsSubmitting}
+                        type="submit"><Icon name="check" />{t('save')}</button>
+                    </div>
                     {canDelete && (
-                      <button className="folder-delete" disabled={workspaceIsSubmitting}
+                      <button className="paper-action paper-action--square folder-delete" disabled={workspaceIsSubmitting}
+                        aria-label={t('deleteBoard')} title={t('deleteBoard')}
                         onClick={() => setPendingDeleteWorkspace(candidate)} type="button">
-                        <Icon name="trash" />{t('deleteBoard')}
+                        <Icon name="trash" />
                       </button>
                     )}
                   </form>
@@ -583,7 +588,8 @@ export function Sidebar({
                 <span className="workspace-row-actions">
                   {canEdit && !isEditing ? (
                     <button
-                      className="tiny-icon-button workspace-row-action"
+                      className="paper-action paper-action--square workspace-row-action"
+                      aria-label={t('editBoard')}
                       onClick={() => startWorkspaceEdit(candidate)}
                       title={t('editBoard')}
                       type="button"

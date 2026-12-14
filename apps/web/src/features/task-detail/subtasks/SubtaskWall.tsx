@@ -151,7 +151,7 @@ export function SubtaskWall({
         {canCreate && !composerIsOpen && !hasLoadError && !(isLoading && !subtasks.length) && (
           <button
             type="button"
-            className="subtask-wall__add-card"
+            className="paper-action paper-action--primary paper-action--square subtask-wall__add-card"
             onClick={() => setComposerIsOpen(true)}
             aria-label={strings.createButtonLabel}
             title={strings.createButtonLabel}

@@ -100,7 +100,7 @@ export function NoteComposer({ onAdd, onDirty, t }: {
           <input type="checkbox" checked={checklist} onChange={(event) => setChecklist(event.target.checked)} />
           {t('addCheckbox')}
         </label>
-        <button disabled={!dirty || saving} type="submit">
+        <button className="paper-action paper-action--primary" disabled={!dirty || saving} type="submit">
           <Icon name="plus" />
           {saving ? t('saving') : t('addEntry')}
         </button>

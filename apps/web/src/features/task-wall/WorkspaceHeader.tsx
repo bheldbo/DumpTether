@@ -203,7 +203,8 @@ export function WorkspaceHeader({
                     title={t('editBoard')}
                     type="button"
                   >
-                    {boardTitle}
+                    <span>{boardTitle}</span>
+                    <Icon name="edit" />
                   </button>
                 ) : boardTitle}
               </h1>

@@ -84,7 +84,8 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 
 - Use the supplied pinned-note logo on the sign-in page and its DT mark for compact navigation. Keep the writing area clean and warm. Use blue for actions, yellow for default notes and a small red pin above active titles.
 - Give tasks a crisp ink edge and a short shadow. Keep text level and reserve folded corners for the smaller subtask notes. Preserve custom paper colors and legible text.
-- Give each board a hanging folder with a readable label. Repeat the board color in its header and All Tasks. If the owner has not chosen a color, derive one from the board ID for display only. Use a dark raised label for the active folder. Expand renaming below the label and isolate Delete from Save and Cancel.
+- Give each board a hanging folder with a readable label. Repeat the board color in its header and All Tasks. If the owner has not chosen a color, derive one from the board ID for display only. Use a dark raised label for the active folder. Edit the name in the folder label. Keep the trash icon in the upper right, with Cancel and Save below the name.
+- Keep Back and the folder path on a separate row above the task title. Join the header, compact blue subtask strip and warm writing paper into a single sheet. Align their content edges and match ruled lines to the note text line height.
 
 - Place sorted cards into the shortest available column while preserving DOM order. Show status once, name up to two categories and summarize any remainder. In Archive show the archive date instead of stale follow-up reminders.
 - Use the shared swatch palette and hex entry for task, board, category and status colors. Dismissing a picker discards uncommitted changes.

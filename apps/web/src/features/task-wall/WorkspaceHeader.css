@@ -75,10 +75,30 @@
 .wall-heading-title .inline-heading-input > span { min-width: 4ch; }
 
 .wall-heading-title .heading-edit-trigger {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  color: var(--dt-ink);
   font: inherit;
   letter-spacing: inherit;
   overflow-wrap: anywhere;
+}
+
+.wall-heading-title .heading-edit-trigger span { min-width: 0; }
+:is(.wall-heading-title .heading-edit-trigger, .task-heading-trigger) > .icon {
+  width: 23px;
+  height: 23px;
+  padding: 4px;
+  flex: none;
+  border-radius: 6px;
+  background: #1923370e;
+  opacity: .8;
+}
+:is(.wall-heading-title .heading-edit-trigger, .task-heading-trigger):is(:hover, :focus-visible) > .icon {
+  background: var(--dt-ink);
+  color: white;
+  opacity: 1;
 }
 
 .wall-heading-title .color-trigger {
