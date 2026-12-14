@@ -8,10 +8,11 @@
   justify-content: space-between;
   gap: 8px 16px;
   padding: 10px 12px;
-  border: 1px solid #d4dfdc;
+  border: 1px solid var(--dt-ink);
+  border-left: 6px solid #efae22;
   border-radius: 7px;
-  background: #f5f8f7;
-  color: #233e3b;
+  background: #fff9e5;
+  color: var(--dt-ink);
   font-size: .84rem;
   line-height: 1.4;
 }
@@ -25,13 +26,13 @@
 
 .archive-notice p {
   margin: 2px 0 0;
-  color: #48605f;
+  color: #494734;
 }
 
 .archive-notice button {
   min-height: 40px;
   padding: 6px 12px;
-  border: 0;
+  border: 1px solid var(--dt-ink);
   border-radius: 6px;
   background: var(--dt-blue);
   color: white;
@@ -40,7 +41,7 @@
 }
 
 .archive-notice button:hover {
-  background: var(--dt-blue);
+  background: var(--dt-blue-dark);
 }
 
 .focused-header p.task-description {

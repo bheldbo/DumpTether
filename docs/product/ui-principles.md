@@ -86,9 +86,12 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - Give tasks a crisp ink edge and a short shadow. Keep text level and reserve folded corners for the smaller subtask notes. Preserve custom paper colors and legible text.
 - Give each board a hanging folder with a readable label. Repeat the board color in its header and All Tasks. If the owner has not chosen a color, derive one from the board ID for display only. Mark selection with a check as well as color.
 
+- Use the same ink edge for dialogs and action menus, with a single clear close control. Keep the primary action labeled, give email addresses room to wrap and leave enough space for touch controls.
+- Show the same folder labels, paper colors, checklists and navigation in the interactive tour. Demo members are individual people. Group sharing remains a future feature.
+
 ## Sign-in and task controls
 
-- Keep login, signup and password recovery in the same frame with language controls. On narrow screens, use one scrolling page and omit the sample note. Keep the tour accessible without signing in.
+- Keep login, signup and password recovery in the same frame with language controls. On narrow screens, use one scrolling page and omit the full logo illustration. Keep the tour accessible without signing in.
 - Use compact rectangular category and member tags. Show the selected state independently of color. Edit a category's name and color together in place.
 - Show the archive date on a task and its subtasks. Keep navigation available and direct people to the parent for reopening. Hide editing controls while archived.
 

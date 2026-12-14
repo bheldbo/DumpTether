@@ -1003,6 +1003,7 @@ export function TaskBoard({
       ) : null}
       {batchShareIsOpen ? (
         <ShareDialog
+          batch
           existingTaskShares={[]}
           onClose={() => setBatchShareIsOpen(false)}
           onCreate={async (email, role) =>

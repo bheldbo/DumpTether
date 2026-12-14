@@ -11,8 +11,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 0;
-  color: #263544;
+  min-height: 40px;
+  color: var(--dt-ink);
 }
 
 .subtask-wall__header h2 {
@@ -28,9 +28,10 @@
   display: inline-grid;
   place-items: center;
   padding: 0 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
-  font-size: 0.67rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--subtask-wall-accent) 24%, white);
+  color: var(--dt-ink);
+  font-size: .75rem;
   font-weight: 780;
 }
 
@@ -40,7 +41,7 @@
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
-  color: #52706d;
+  color: var(--dt-blue);
   animation: subtask-wall-spin 850ms linear infinite;
 }
 
@@ -174,17 +175,15 @@
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid rgba(24, 76, 72, 0.17);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--subtask-wall-accent, #fff1a8) 16%, rgba(255, 255, 255, 0.82));
-  color: #184c48;
-
-  transition: transform 120ms ease, background-color 120ms ease;
+  border: 1px solid var(--dt-ink);
+  border-radius: 6px;
+  background: var(--dt-blue);
+  color: white;
+  box-shadow: 1px 2px 0 var(--dt-ink);
 }
 
 .subtask-wall__add-card:hover {
-  background: color-mix(in srgb, var(--subtask-wall-accent, #fff1a8) 30%, #ffffff);
-  transform: translateY(-1px);
+  background: var(--dt-blue-dark);
 }
 
 .subtask-wall__composer-card {
@@ -241,9 +240,9 @@
   align-content: center;
   gap: 8px;
   padding: 14px;
-  border: 1px dashed #c7d2dc;
+  border: 1px dashed #94a3b8;
   border-radius: 6px;
-  color: #637383;
+  color: #526273;
   text-align: center;
 }
 

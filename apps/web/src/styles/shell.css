@@ -72,7 +72,7 @@
 .tiny-icon-button:hover {
   border-color: rgba(24, 76, 72, 0.14);
   background: rgba(255, 255, 255, 0.42);
-  color: #184c48;
+  color: var(--dt-blue-dark);
 }
 
 .share-count {
@@ -171,13 +171,13 @@
 .new-task-button:hover,
 .board-header button:hover {
   border-color: #aac1c4;
-  background: #edf6f5;
-  color: #184c48;
+  background: var(--dt-blue-light);
+  color: var(--dt-blue-dark);
 }
 
 .nav-item[aria-current="page"] {
   border-color: #9fbec0;
-  background: #e1f0ef;
+  background: var(--dt-blue-light);
   color: #123e3a;
   font-weight: 760;
 }

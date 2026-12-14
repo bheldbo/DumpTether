@@ -7,6 +7,9 @@
   --dt-green: #12864a;
   --dt-red: #ec383c;
   --dt-canvas: #fffaf1;
+  --dt-edge: 2px solid var(--dt-ink);
+  --dt-shadow: 3px 4px 0 var(--dt-ink);
+  --dt-line: #c4cfdd;
   color: var(--dt-ink);
   background: var(--dt-canvas);
   accent-color: var(--dt-blue);

@@ -30,7 +30,9 @@ export function TimelinePanel(props: TimelineProps) {
   return (
     <section className="timeline-panel notes-panel" aria-labelledby="timeline-title">
       <div className="section-heading">
-        <h3 id="timeline-title">{t('notes')} ({notes.length})</h3>
+        <h3 id="timeline-title">
+          <Icon name="note" />{t('notes')} <span className="note-count-label">{notes.length}</span>
+        </h3>
       </div>
       {!readOnly && (
         <NoteComposer onAdd={onAddTimelineEntry} onDirty={updateDirtySource} t={t} />

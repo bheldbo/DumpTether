@@ -104,5 +104,5 @@ export function TourTaskDetail({ boardName, task, parent, backToParent, onBack, 
 }
 
 export function TourMembers({ members }: { members: TourMember[] }) {
-  return <span className="member-chip-strip tour-member-list">{members.map((member) => <span className={`member-chip ${member.id === 'bjarke' ? 'member-chip-owner' : ''}`} key={member.id} title={`${member.name} · ${member.role}`}><Icon name={member.kind === 'group' ? 'users' : member.id === 'bjarke' ? 'crown' : 'user'} />{member.name}</span>)}</span>;
+  return <span className="member-chip-strip tour-member-list">{members.map((member) => <span className={`member-chip ${member.id === 'bjarke' ? 'member-chip-owner' : ''}`} key={member.id} title={`${member.name} · ${member.role}`}><Icon name={member.id === 'bjarke' ? 'crown' : 'user'} />{member.name}</span>)}</span>;
 }

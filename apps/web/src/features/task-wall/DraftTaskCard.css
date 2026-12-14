@@ -3,11 +3,11 @@
   max-width: none;
   max-height: calc(100dvh - 28px);
   padding: 0;
-  border: none;
-  border-radius: 14px;
+  border: var(--dt-edge);
+  border-radius: 10px;
   color: #233648;
   background: white;
-  box-shadow: 0 20px 70px #112c3940;
+  box-shadow: var(--dt-shadow);
   overscroll-behavior: contain;
 }
 .draft-dialog::backdrop { background: #10192275; }
@@ -20,7 +20,7 @@
 .draft-dialog header { border-bottom: 1px solid #e1e9ea; }
 .draft-dialog header > .icon { color: var(--dt-blue); width: 22px; height: 22px; }
 .draft-dialog h2 { flex: 1; margin: 0; font-size: 1.22rem; }
-.draft-dialog header button { border: none; background: #f0f4f5; border-radius: 50%; width: 38px; height: 38px; }
+.draft-dialog header button { border: none; background: var(--dt-blue-light); border-radius: 7px; width: 38px; height: 38px; }
 .draft-dialog fieldset {
   display: grid;
   min-width: 0;

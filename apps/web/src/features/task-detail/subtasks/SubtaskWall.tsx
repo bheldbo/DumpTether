@@ -139,9 +139,10 @@ export function SubtaskWall({
     <section
       className="subtask-wall"
       aria-labelledby={`subtasks-${parentTaskItemId}`}
-      style={{ '--subtask-wall-accent': accentColor || '#fff1a8' } as CSSProperties}
+      style={{ '--subtask-wall-accent': accentColor || 'var(--dt-paper)' } as CSSProperties}
     >
       <header className="subtask-wall__header">
+        <Icon name="subtasks" />
         <h2 id={`subtasks-${parentTaskItemId}`}>{strings.heading}</h2>
         <span className="subtask-wall__count">{subtasks.length}</span>
         {isLoading && subtasks.length > 0 ? (
