@@ -533,12 +533,17 @@ export function Sidebar({
                       type="text"
                       value={editingWorkspaceName}
                     />
-                    <button className="paper-action paper-action--primary" disabled={!editingWorkspaceName.trim() || workspaceIsSubmitting} type="submit">{t('save')}</button>
-                    <button className="paper-action" disabled={workspaceIsSubmitting} onClick={cancelWorkspaceEdit} type="button">{t('cancel')}</button>
+                    <div className="folder-edit-actions">
+                      <button className="paper-action paper-action--quiet" disabled={workspaceIsSubmitting}
+                        onClick={cancelWorkspaceEdit} type="button">{t('cancel')}</button>
+                      <button className="paper-action paper-action--primary" disabled={!editingWorkspaceName.trim() || workspaceIsSubmitting}
+                        type="submit"><Icon name="check" />{t('save')}</button>
+                    </div>
                     {canDelete && (
-                      <button className="paper-action paper-action--danger folder-delete" disabled={workspaceIsSubmitting}
+                      <button className="paper-action paper-action--square folder-delete" disabled={workspaceIsSubmitting}
+                        aria-label={t('deleteBoard')} title={t('deleteBoard')}
                         onClick={() => setPendingDeleteWorkspace(candidate)} type="button">
-                        <Icon name="trash" />{t('deleteBoard')}
+                        <Icon name="trash" />
                       </button>
                     )}
                   </form>
