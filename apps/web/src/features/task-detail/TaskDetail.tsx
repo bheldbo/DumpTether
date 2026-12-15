@@ -179,14 +179,13 @@ export function TaskDetail({
       <header className="task-detail-header focused-header" style={getTaskCardStyle(taskItem.color)}>
         <div className="task-folder-row">
           <button
-            className="paper-action paper-action--quiet header-back-target"
+            className="ink-icon header-back-target"
             aria-label={closeLabel}
             title={closeLabel}
             type="button"
             onClick={() => void onClose()}
           >
             <Icon name="back" />
-            <span>{closeLabel}</span>
           </button>
           <nav className="task-detail-breadcrumb" aria-label={t('taskPath')}>
             <button onClick={() => void onOpenBoard()} type="button" style={{ borderTopColor: boardColor }}>

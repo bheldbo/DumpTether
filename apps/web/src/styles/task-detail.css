@@ -902,7 +902,8 @@ button.task-sync-indicator {
   border-bottom: 1px solid #19233770;
 }
 
-.task-folder-row .header-back-target { margin-bottom: 7px; padding-inline: 8px; }
+.task-folder-row .header-back-target { margin: 0 0 7px -8px; }
+.task-folder-row .header-back-target .icon { width: 21px; height: 21px; }
 .header-back-target::after {
   content: '';
   position: absolute;
@@ -1122,7 +1123,7 @@ button.task-sync-indicator {
   .task-detail-breadcrumb { gap: 5px; font-size: .8rem; }
   .task-detail-breadcrumb button:first-child { padding-inline: 7px; gap: 4px; max-width: 46%; flex-shrink: 0; }
   .task-detail-breadcrumb button:last-of-type:not(:first-child) { flex-shrink: 0; max-width: 34%; }
-  .header-back-target span, .focused-header .detail-actions > button span { display: none; }
+  .focused-header .detail-actions > button span { display: none; }
   .focused-header .detail-actions { gap: 5px; }
   .focused-header .detail-actions > button { width: 36px; padding: 0; }
   .focused-header .task-header-fields { gap: 5px; }

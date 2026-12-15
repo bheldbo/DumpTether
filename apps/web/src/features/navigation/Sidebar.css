@@ -192,25 +192,18 @@
 }
 .workspace-row-actions, .workspace-row-confirm { display: flex; }
 .sidebar .workspace-row-confirm button { width: 32px; height: 34px; border-radius: 6px; }
-.workspace-nav-row button.workspace-row-action.paper-action {
-  min-height: 32px;
-  width: 34px;
-  margin-bottom: 5px;
-  border-radius: 5px;
-  background: white;
-  border: 1px solid var(--dt-ink);
-  box-shadow: 0 2px var(--dt-ink);
+.workspace-nav-row .ink-icon {
+  padding-top: 10px;
+  color: var(--sidebar-workspace-text);
 }
-.workspace-nav-row button.workspace-row-action.paper-action:is(:hover, :focus-visible) {
-  background: var(--dt-ink);
-  color: var(--dt-paper);
-}
-@media (pointer: coarse) {
-  .workspace-nav-row button.workspace-row-action.paper-action { min-height: 40px; width: 40px; }
+.workspace-nav-row .ink-icon:is(:hover, :focus-visible) .icon {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 12%, transparent);
 }
 .sidebar .workspace-nav-row .tiny-icon-button { background: white; color: var(--dt-ink); border: 1px solid #19233750; }
 @media (hover: hover) {
-  .workspace-nav-row:not(:hover, :focus-within) .workspace-row-action { opacity: 0; }
+  .workspace-nav-row:not(:hover, :focus-within) .tiny-icon-button.workspace-row-action { opacity: 0; }
 }
 .sidebar .tiny-icon-button:hover, .sidebar .workspace-nav-row .tiny-icon-button:hover { background: #e1efff; color: var(--dt-blue); }
 .sidebar :focus-visible { outline: 2px solid var(--dt-blue); outline-offset: -2px; }
@@ -256,14 +249,8 @@
 .folder-edit-actions .paper-action--quiet { background: #ffffff70; }
 .workspace-row-editor .folder-delete {
   grid-area: 1 / 2;
-  color: #962222;
-  border-color: #19233766;
-  background: #fffaf7;
-}
-.workspace-row-editor .folder-delete:enabled:hover {
-  background: #ffe4df;
-  border-color: #962222;
-  color: #962222;
+  color: #752331;
+  --icon-highlight: #a7192d;
 }
 @media (pointer: coarse) {
   .workspace-row-editor input, .folder-edit-actions button.paper-action { min-height: 42px; }
