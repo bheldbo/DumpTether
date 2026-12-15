@@ -92,12 +92,12 @@
   padding: 4px;
   flex: none;
   border-radius: 6px;
-  background: #1923370e;
+  background: transparent;
   opacity: .8;
 }
 :is(.wall-heading-title .heading-edit-trigger, .task-heading-trigger):is(:hover, :focus-visible) > .icon {
-  background: var(--dt-ink);
-  color: white;
+  background: transparent;
+  color: inherit;
   opacity: 1;
 }
 

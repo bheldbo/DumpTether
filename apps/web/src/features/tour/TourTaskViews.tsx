@@ -66,8 +66,8 @@ export function TourTaskDetail({ boardName, task, parent, backToParent, onBack, 
   return (
     <section className="tour-task-detail" data-color={task.color} style={getTaskCardStyle(tourColors[task.color])}>
       <header className="tour-detail-path">
-        <button className="tour-path-back" onClick={onBack} title={closeLabel} aria-label={closeLabel} type="button">
-          <Icon name="back" /><span>{closeLabel}</span>
+        <button className="ink-icon tour-path-back" onClick={onBack} title={closeLabel} aria-label={closeLabel} type="button">
+          <Icon name="back" />
         </button>
         <nav aria-label={t('taskPath')}>
           <button onClick={onOpenBoard} type="button">{boardName}</button><span aria-hidden="true">›</span>

@@ -540,7 +540,7 @@ export function Sidebar({
                         type="submit"><Icon name="check" />{t('save')}</button>
                     </div>
                     {canDelete && (
-                      <button className="paper-action paper-action--square folder-delete" disabled={workspaceIsSubmitting}
+                      <button className="ink-icon folder-delete" disabled={workspaceIsSubmitting}
                         aria-label={t('deleteBoard')} title={t('deleteBoard')}
                         onClick={() => setPendingDeleteWorkspace(candidate)} type="button">
                         <Icon name="trash" />
@@ -588,7 +588,7 @@ export function Sidebar({
                 <span className="workspace-row-actions">
                   {canEdit && !isEditing ? (
                     <button
-                      className="paper-action paper-action--square workspace-row-action"
+                      className="ink-icon workspace-row-action"
                       aria-label={t('editBoard')}
                       onClick={() => startWorkspaceEdit(candidate)}
                       title={t('editBoard')}

@@ -67,7 +67,7 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - Let the available task width determine the layout. Use notes and subtasks side by side when they fit. In narrow layouts keep subtasks in one horizontally scrollable row with Add at the heading so long lists do not push note entry offscreen.
 - Keep the title, optional description and checklist together. Use a short Subtask / Underopgave label on child pages. Show dates as quiet text and use compact actions for unset fields. On phones the title below the path replaces the duplicate current breadcrumb.
 - Keep search visible. On phones collapse extra filters behind a labeled button showing how many hidden filters are active. Keep reset reachable when collapsed.
-- The header's free space and labeled Back control follow the opening route. Board and parent links navigate explicitly. Editing, sharing and other controls must never trigger Back. Guard unsaved drafts.
+- The header's free space and Back arrow with an accessible label follow the opening route. Board and parent links navigate explicitly. Editing, sharing and other controls must never trigger Back. Guard unsaved drafts.
 - Text is required for new notes. A checkbox is optional for each entry. Keep the chosen mode for consecutive entries on the same task.
 - Show a compact fraction and a progress indicator only when boxes exist. Count each live checkbox once, including every readable direct child's boxes even when collapsed. Plain notes and deleted entries contribute nothing. A parent with 1/1 and a child with 3/4 shows 4/5. Completion is independent of status and archiving.
 - Reuse the same progress display in the wall, detail, subtasks and localized tour. Use independent keyboard-accessible controls for card opening and child navigation.
@@ -84,7 +84,7 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 
 - Use the supplied pinned-note logo on the sign-in page and its DT mark for compact navigation. Keep the writing area clean and warm. Use blue for actions, yellow for default notes and a small red pin above active titles.
 - Give tasks a crisp ink edge and a short shadow. Keep text level and reserve folded corners for the smaller subtask notes. Preserve custom paper colors and legible text.
-- Give each board a hanging folder with a readable label. Repeat the board color in its header and All Tasks. If the owner has not chosen a color, derive one from the board ID for display only. Use a dark raised label for the active folder. Edit the name in the folder label. Keep the trash icon in the upper right, with Cancel and Save below the name.
+- Give each board a hanging folder with a readable label. Repeat the board color in its header and All Tasks. If the owner has not chosen a color, derive one from the board ID for display only. Use a dark raised label for the active folder. Edit the name in the folder label. Use borderless edit and trash icons directly on the folder, with visible hover and keyboard focus. Keep the trash icon in the upper right, with Cancel and Save below the name.
 - Keep Back and the folder path on a separate row above the task title. Join the header, compact blue subtask strip and warm writing paper into a single sheet. Align their content edges and match ruled lines to the note text line height.
 
 - Place sorted cards into the shortest available column while preserving DOM order. Show status once, name up to two categories and summarize any remainder. In Archive show the archive date instead of stale follow-up reminders.
