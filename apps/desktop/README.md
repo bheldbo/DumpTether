@@ -31,6 +31,17 @@ archive behavior, sharing boundaries and future sync rules stay in the C# projec
   background and after local changes. Later note edits/deletes, archive/delete
   sync and richer conflict recovery remain future work.
 
+### Before syncing the next preview
+
+Use the web app for shared boards. Desktop sync currently requires ownership.
+Disconnecting or losing cloud access hides imported boards. Local boards remain
+available offline. During an outage, previously verified imports remain
+available until the cloud session expires.
+
+Notes transfer when a task is first copied. If the copies later differ, sync
+keeps both versions and reports a conflict. Compare the copies before making
+further changes. Archived tasks and their subtasks are skipped.
+
 ## Desktop Configuration
 
 Desktop uses normal ASP.NET Core configuration. The Tauri shell starts the API

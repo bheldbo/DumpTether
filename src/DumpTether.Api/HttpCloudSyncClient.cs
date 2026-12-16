@@ -116,7 +116,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                 workspace.Color,
                 workspace.CreatedAt,
                 workspace.UpdatedAt ?? workspace.CreatedAt,
-                workspace.Role ?? WorkspaceMembershipRole.Owner,
+                workspace.Role ?? WorkspaceMembershipRole.ReadOnly,
                 workspace.AccessKind))
             .ToList();
     }
@@ -140,7 +140,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
             response.Color,
             response.CreatedAt,
             response.UpdatedAt ?? response.CreatedAt,
-            response.Role ?? WorkspaceMembershipRole.Owner,
+            response.Role ?? WorkspaceMembershipRole.ReadOnly,
             response.AccessKind);
     }
 
@@ -164,7 +164,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
             response.Color,
             response.CreatedAt,
             response.UpdatedAt ?? response.CreatedAt,
-            response.Role ?? WorkspaceMembershipRole.Owner,
+            response.Role ?? WorkspaceMembershipRole.ReadOnly,
             response.AccessKind);
     }
 
@@ -465,7 +465,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
         object? body,
         CancellationToken cancellationToken)
     {
-        var request = new HttpRequestMessage(method, BuildUri(connection.BaseUrl, path));
+        using var request = new HttpRequestMessage(method, BuildUri(connection.BaseUrl, path));
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             NormalizeSessionToken(connection.SessionToken));
@@ -483,6 +483,11 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
+            if (path == "/api/auth/me" && response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                throw new CloudSessionRejectedException();
+            }
+
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
             var errorDetail = ReadErrorDetail(responseBody);
 

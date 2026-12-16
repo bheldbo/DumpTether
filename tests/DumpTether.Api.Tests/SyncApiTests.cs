@@ -315,6 +315,62 @@ public sealed class SyncApiTests
 
         Assert.Equal(1, reconciliation.AccessRevoked);
         Assert.Equal(SyncRootStatus.AccessRevoked, root.Status);
+        await AssertImportHiddenAsync(client, root.LocalWorkspaceId);
+
+        cloud.Workspaces.Add(remoteWorkspace);
+        (await client.PostAsync("/api/sync/cloud-workspaces/reconcile", null)).EnsureSuccessStatusCode();
+        var restored = await client.GetFromJsonAsync<List<WorkspaceResponse>>("/api/workspaces");
+        Assert.Equal(root.LocalWorkspaceId, Assert.Single(restored!, w => w.Name == remoteWorkspace.Name).Id);
+    }
+
+    [Theory]
+    [InlineData("disconnect")]
+    [InlineData("session-rejected")]
+    [InlineData("downgrade")]
+    [InlineData("task-share")]
+    public async Task DesktopImport_LossOfOwnershipHidesCachedBoard(string reason)
+    {
+        var cloud = new FakeCloudSyncClient();
+        var board = cloud.AddWorkspace("Imported");
+        using var factory = new DumpTetherApiFactory(
+            requireAuthentication: true, environmentName: "Desktop", cloudSyncClient: cloud);
+        using var client = factory.CreateClient();
+        var local = (await LoginDesktopAsync(client)).Workspaces.Single().Id;
+        await ConnectCloudAccountAsync(client);
+        var roots = await client.GetFromJsonAsync<List<SyncRootResponse>>("/api/sync/workspace-roots");
+        var imported = Assert.Single(roots!, r => r.RemoteWorkspaceId == board.Id);
+        if (reason == "session-rejected")
+        {
+            cloud.RejectSession = true;
+            var response = await client.PostAsync("/api/sync/cloud-workspaces/reconcile", null);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        else if (reason == "disconnect")
+        {
+            (await client.DeleteAsync("/api/sync/cloud-account")).EnsureSuccessStatusCode();
+        }
+        else
+        {
+            cloud.Workspaces[0] = reason == "downgrade"
+                ? board with { Role = WorkspaceMembershipRole.ReadOnly }
+                : board with { AccessKind = WorkspaceAccessKinds.TaskShare };
+            (await client.PostAsync("/api/sync/cloud-workspaces/reconcile", null)).EnsureSuccessStatusCode();
+        }
+
+        await AssertImportHiddenAsync(client, imported.LocalWorkspaceId);
+        var visible = await client.GetFromJsonAsync<List<WorkspaceResponse>>("/api/workspaces");
+        Assert.Contains(visible!, w => w.Id == local);
+    }
+
+    private static async Task AssertImportHiddenAsync(HttpClient client, Guid id)
+    {
+        var visible = await client.GetFromJsonAsync<List<WorkspaceResponse>>("/api/workspaces");
+        Assert.DoesNotContain(visible!, w => w.Id == id);
+        var roots = await client.GetFromJsonAsync<List<SyncRootResponse>>("/api/sync/workspace-roots");
+        Assert.DoesNotContain(roots!, root => root.LocalWorkspaceId == id);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/tasks");
+        request.Headers.Add("X-DumpTether-Workspace-Id", id.ToString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(request)).StatusCode);
     }
 
     [Fact]
@@ -799,6 +855,88 @@ public sealed class SyncApiTests
         Assert.Equal(SyncMappingStatus.Synced.ToString(), pulled.SyncState?.Status);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task SyncWorkspaceWithCloud_WhenParentArchived_SkipsMappedAndNewChildren(
+        bool archivedLocally, bool push)
+    {
+        var cloud = new FakeCloudSyncClient();
+        var board = cloud.AddWorkspace("Cloud board");
+        var parent = cloud.AddTask(board.Id, "Parent");
+        var child = cloud.AddTask(board.Id, "Child", parentTaskItemId: parent.Id);
+        cloud.AddTask(board.Id, "Cloud only", parentTaskItemId: parent.Id);
+        cloud.AddTask(board.Id, "Unrelated");
+        using var factory = new DumpTetherApiFactory(
+            requireAuthentication: true, environmentName: "Desktop", cloudSyncClient: cloud);
+        using var client = factory.CreateClient();
+        var workspaceId = (await LoginDesktopAsync(client)).Workspaces.Single().Id;
+        var localParent = await CreateTaskItemAsync(client, "Parent");
+        var childUrl = $"/api/tasks/{localParent.Id}/subtasks";
+        var childResponse = await client.PostAsJsonAsync(childUrl, new CreateTaskItemRequest("Child"));
+        childResponse.EnsureSuccessStatusCode();
+        var localChild = (await childResponse.Content.ReadFromJsonAsync<TaskItemDetailResponse>())!;
+        (await client.PostAsJsonAsync(childUrl, new CreateTaskItemRequest("Local only"))).EnsureSuccessStatusCode();
+        foreach (var (localId, remoteId) in new[] { (localParent.Id, parent.Id), (localChild.Id, child.Id) })
+        {
+            (await client.PostAsJsonAsync(
+                $"/api/sync/workspaces/{workspaceId}/tasks/{localId}/synced",
+                new MarkTaskItemSyncedRequest(remoteId, "v1"))).EnsureSuccessStatusCode();
+        }
+
+        if (archivedLocally)
+        {
+            (await client.PostAsync($"/api/tasks/{localParent.Id}/archive", null)).EnsureSuccessStatusCode();
+        }
+        cloud.ReplaceTask(board.Id, parent with
+        {
+            ArchivedAt = archivedLocally ? null : DateTimeOffset.UtcNow,
+            Title = "Cloud parent edit",
+            LastTouchedAt = DateTimeOffset.UtcNow.AddMinutes(5)
+        });
+        cloud.ReplaceTask(board.Id, child with
+        {
+            Title = "Cloud child edit",
+            LastTouchedAt = DateTimeOffset.UtcNow.AddMinutes(5)
+        });
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/sync/workspaces/{workspaceId}/run",
+            new SyncWorkspaceWithCloudRequest("https://cloud.example", "cloud-token", board.Id, PushLocalChanges: push));
+        response.EnsureSuccessStatusCode();
+        var sync = (await response.Content.ReadFromJsonAsync<SyncWorkspaceWithCloudResponse>())!;
+        Assert.Equal(0, sync.Failed);
+        Assert.Equal(0, sync.Conflicts);
+        Assert.Equal(0, sync.UpdatedLocal);
+        Assert.Equal(0, sync.UpdatedRemote);
+        Assert.Equal(0, cloud.CreateTaskAttempts);
+        Assert.Equal(1, sync.Pulled);
+        Assert.Contains((await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks"))!,
+            task => task.Title == "Unrelated");
+        Assert.Equal("Child", (await client.GetFromJsonAsync<TaskItemDetailResponse>($"/api/tasks/{localChild.Id}"))!.Title);
+    }
+
+    [Fact]
+    public async Task SyncWorkspaceWithCloud_WhenReadOnly_DoesNotImportIntoOwnedBoard()
+    {
+        var cloud = new FakeCloudSyncClient();
+        var board = cloud.AddWorkspace("Cloud board");
+        cloud.Workspaces[0] = board with { Role = WorkspaceMembershipRole.ReadOnly };
+        cloud.AddTask(board.Id, "Original");
+        using var factory = new DumpTetherApiFactory(
+            requireAuthentication: true, environmentName: "Desktop", cloudSyncClient: cloud);
+        using var client = factory.CreateClient();
+        var workspaceId = (await LoginDesktopAsync(client)).Workspaces.Single().Id;
+        var url = $"/api/sync/workspaces/{workspaceId}/run";
+        var request = new SyncWorkspaceWithCloudRequest("https://cloud.example", "cloud-token", board.Id);
+        var response = await client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, cloud.CreateTaskAttempts);
+        Assert.Empty((await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks"))!);
+    }
+
     [Fact]
     public async Task SyncWorkspaceWithCloud_WhenDesktop_PullsParentBeforeSubtask()
     {
@@ -894,6 +1032,23 @@ public sealed class SyncApiTests
         Assert.Equal(1, pulled.CheckedCount);
         Assert.Equal(1, pulled.CheckboxCount);
         Assert.Equal("From the cloud", detail.Description);
+
+        var remote = Assert.Single(cloud.TasksByWorkspace[remoteWorkspace.Id]);
+        cloud.ReplaceTask(remoteWorkspace.Id, remote with
+        {
+            TimelineEntries = [Assert.Single(remote.TimelineEntries!) with { IsChecked = false }]
+        });
+        foreach (var push in new[] { false, true })
+        {
+            var changed = await client.PostAsJsonAsync(
+                $"/api/sync/workspaces/{workspaceId}/run", request with { PushLocalChanges = push });
+            changed.EnsureSuccessStatusCode();
+            var result = (await changed.Content.ReadFromJsonAsync<SyncWorkspaceWithCloudResponse>())!;
+            Assert.Equal(1, result.Conflicts);
+            Assert.Equal(SyncRootStatus.Conflict, result.Root.Status);
+        }
+        var preserved = await client.GetFromJsonAsync<TaskItemDetailResponse>($"/api/tasks/{pulled.Id}");
+        Assert.True(Assert.Single(preserved!.TimelineEntries, entry => entry.Id == remoteNoteId).IsChecked);
     }
 
     [Fact]
@@ -1240,6 +1395,8 @@ public sealed class SyncApiTests
 
         public bool FailAfterNextTaskCreate { get; set; }
 
+        public bool RejectSession { get; set; }
+
         public bool PauseNextTaskCreate { get; set; }
 
         public int CreateTaskAttempts => Volatile.Read(ref _createTaskAttempts);
@@ -1282,6 +1439,11 @@ public sealed class SyncApiTests
             CloudSyncConnection connection,
             CancellationToken cancellationToken)
         {
+            if (RejectSession)
+            {
+                throw new CloudSessionRejectedException();
+            }
+
             return Task.FromResult(_user);
         }
 

@@ -8,6 +8,10 @@ public interface ISyncRepository
         IReadOnlyCollection<Guid> localWorkspaceIds,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<SyncRoot>> ListRootsForReconciliationAsync(
+        Guid localUserId,
+        CancellationToken cancellationToken);
+
     Task<SyncRoot?> GetRootByLocalWorkspaceAsync(
         Guid localWorkspaceId,
         bool trackChanges,

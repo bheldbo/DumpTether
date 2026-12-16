@@ -191,10 +191,13 @@ internal sealed class EfUserNotificationRepository : IUserNotificationRepository
             return null;
         }
 
+        var hidden = await _dbContext.HiddenImportsAsync(userId, now, cancellationToken);
         var workspaceIds = _dbContext.WorkspaceMemberships
+            .Where(membership => !hidden.Contains(membership.WorkspaceId))
             .Where(membership => membership.UserId == userId)
             .Select(membership => membership.WorkspaceId);
         var sharedTaskIds = _dbContext.TaskItemShares
+            .Where(share => !hidden.Contains(share.WorkspaceId))
             .Where(share =>
                 share.SharedWithUserId == userId &&
                 share.RevokedAt == null &&

@@ -1,3 +1,4 @@
+import { isDesktopRuntime } from './clientRuntime';
 import type {
   ProjectResponse,
   SavedViewResponse,
@@ -24,12 +25,28 @@ export interface CachedWorkspaceSnapshot {
 }
 
 const workspaceSnapshotMemoryCache = new Map<string, CachedWorkspaceSnapshot>();
+const cachePrefix = 'dumptether.cache.v2.';
+
+// Different cloud accounts can use the same local desktop identity. Remove
+// snapshots from older builds and let the local API authorize each new read.
+if (isDesktopRuntime()) {
+  try {
+    for (let index = window.sessionStorage.length - 1; index >= 0; index--) {
+      const key = window.sessionStorage.key(index);
+      if (key?.startsWith(cachePrefix)) window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // A webview can block storage. Desktop reads and writes stay disabled.
+  }
+}
 
 export function buildWorkspaceCacheKey(workspaceId: string, viewId: string, userId: string) {
-  return `dumptether.cache.v2.${userId}.${workspaceId}.${viewId}`;
+  return `${cachePrefix}${userId}.${workspaceId}.${viewId}`;
 }
 
 export function readCachedWorkspaceSnapshot(key: string): CachedWorkspaceSnapshot | null {
+  if (isDesktopRuntime()) return null;
+
   const memorySnapshot = workspaceSnapshotMemoryCache.get(key);
   if (memorySnapshot) {
     return memorySnapshot;
@@ -54,6 +71,8 @@ export function readCachedWorkspaceSnapshot(key: string): CachedWorkspaceSnapsho
 }
 
 export function writeCachedWorkspaceSnapshot(key: string, snapshot: CachedWorkspaceSnapshot) {
+  if (isDesktopRuntime()) return;
+
   workspaceSnapshotMemoryCache.set(key, snapshot);
   window.sessionStorage.setItem(
     key,
