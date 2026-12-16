@@ -65,6 +65,21 @@ public sealed class DumpTetherDbContext : DbContext
 
     public DbSet<CloudSyncAccount> CloudSyncAccounts => Set<CloudSyncAccount>();
 
+    public override async Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+            when (exception.Entries.Any(entry => entry.Entity is TaskTimelineEntry))
+        {
+            throw new DumpTether.App.Tasks.NoteConflictException(exception);
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(DumpTetherDbContext).Assembly);

@@ -15,7 +15,7 @@ using Xunit;
 
 namespace DumpTether.Api.Tests;
 
-public sealed class SyncApiTests
+public sealed partial class SyncApiTests
 {
     [Fact]
     public async Task ListWorkspaceRoots_WhenNotDesktop_ReturnsNotFound()
@@ -646,8 +646,10 @@ public sealed class SyncApiTests
         Assert.Equal(remoteParent.Id, remoteChild.ParentTaskItemId);
     }
 
-    [Fact]
-    public async Task SyncWorkspaceWithCloud_WhenRemoteCreateSucceededBeforeFailure_RetryDoesNotDuplicateTask()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SyncWorkspaceWithCloud_WhenRemoteCreateSucceededBeforeFailure_RetryDoesNotDuplicateTask(bool editCloud)
     {
         var cloud = new FakeCloudSyncClient
         {
@@ -661,6 +663,9 @@ public sealed class SyncApiTests
         var login = await LoginDesktopAsync(client);
         var workspaceId = login.Workspaces.Single().Id;
         var created = await CreateTaskItemAsync(client, "Retry remote create");
+        var noteId = Guid.NewGuid();
+        (await client.PostAsJsonAsync($"/api/tasks/{created.Id}/timeline",
+            new AddTaskTimelineEntryRequest("Local note", ClientGeneratedId: noteId))).EnsureSuccessStatusCode();
         var request = new SyncWorkspaceWithCloudRequest(
             "https://cloud.example",
             "cloud-token");
@@ -670,6 +675,15 @@ public sealed class SyncApiTests
                 $"/api/sync/workspaces/{workspaceId}/run",
                 request));
         Assert.Contains("lost response", failure.Message, StringComparison.OrdinalIgnoreCase);
+        var boardId = cloud.Workspaces.Single().Id;
+        if (editCloud)
+        {
+            var existing = Assert.Single(cloud.TasksByWorkspace[boardId]);
+            cloud.ReplaceTask(boardId, existing with
+            {
+                TimelineEntries = [Assert.Single(existing.TimelineEntries!) with { Details = "Cloud edit" }]
+            });
+        }
 
         var secondResponse = await client.PostAsJsonAsync(
             $"/api/sync/workspaces/{workspaceId}/run",
@@ -682,7 +696,11 @@ public sealed class SyncApiTests
             cloud.TasksByWorkspace[cloud.Workspaces.Single().Id],
             task => task.Id == created.Id);
         Assert.Equal(created.Title, remoteTask.Title);
-        Assert.Equal(2, cloud.CreateTaskAttempts);
+        Assert.Equal(1, cloud.CreateTaskAttempts);
+        Assert.Equal(editCloud ? 1 : 0, second.Conflicts);
+        (await client.PostAsJsonAsync($"/api/sync/workspaces/{workspaceId}/run", request)).EnsureSuccessStatusCode();
+        Assert.Equal(editCloud ? "Cloud edit" : "Local note",
+            Assert.Single(Assert.Single(cloud.TasksByWorkspace[boardId]).TimelineEntries!).Details);
     }
 
     [Fact]
@@ -1032,6 +1050,8 @@ public sealed class SyncApiTests
         Assert.Equal(1, pulled.CheckedCount);
         Assert.Equal(1, pulled.CheckboxCount);
         Assert.Equal("From the cloud", detail.Description);
+        (await client.PatchAsJsonAsync($"/api/tasks/{pulled.Id}/timeline/{remoteNoteId}",
+            new UpdateTaskTimelineEntryRequest("Changed locally"))).EnsureSuccessStatusCode();
 
         var remote = Assert.Single(cloud.TasksByWorkspace[remoteWorkspace.Id]);
         cloud.ReplaceTask(remoteWorkspace.Id, remote with
@@ -1169,8 +1189,10 @@ public sealed class SyncApiTests
         Assert.Equal("\"Buy sunscreen\"", localFieldValue.ValueJson);
     }
 
-    [Fact]
-    public async Task SyncWorkspaceWithCloud_WhenMappedRemoteFieldValueChanged_UpdatesLocalFieldValue()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SyncWorkspaceWithCloud_WhenMappedRemoteFieldValueChanged_ProtectsConcurrentEdits(bool editLocal)
     {
         var cloud = new FakeCloudSyncClient();
         var remoteWorkspace = cloud.AddWorkspace("Cloud board");
@@ -1217,6 +1239,13 @@ public sealed class SyncApiTests
         firstSyncResponse.EnsureSuccessStatusCode();
         var tasks = await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks");
         var localTask = Assert.Single(tasks!, task => task.Title == "Pulled templated task");
+        if (editLocal)
+        {
+            var current = await client.GetFromJsonAsync<TaskItemDetailResponse>($"/api/tasks/{localTask.Id}");
+            var id = Assert.Single(current!.FieldValues).FieldDefinitionId;
+            (await client.PatchAsJsonAsync($"/api/tasks/{localTask.Id}",
+                new { fieldValues = new Dictionary<Guid, string> { [id] = "Local context" } })).EnsureSuccessStatusCode();
+        }
 
         cloud.ReplaceTask(remoteWorkspace.Id, remoteTask with
         {
@@ -1244,9 +1273,10 @@ public sealed class SyncApiTests
         var fieldValue = Assert.Single(detail!.FieldValues);
 
         Assert.Equal(0, sync.Pulled);
-        Assert.Equal(1, sync.UpdatedLocal);
-        Assert.Equal("\"New context\"", fieldValue.ValueJson);
-        Assert.Equal(SyncMappingStatus.Synced.ToString(), detail.SyncState?.Status);
+        Assert.Equal(editLocal ? 0 : 1, sync.UpdatedLocal);
+        Assert.Equal(editLocal ? "\"Local context\"" : "\"New context\"", fieldValue.ValueJson);
+        Assert.Equal((editLocal ? SyncMappingStatus.Conflict : SyncMappingStatus.Synced).ToString(),
+            detail.SyncState?.Status);
     }
 
     [Fact]
@@ -1593,6 +1623,40 @@ public sealed class SyncApiTests
             _resumeTaskCreate.TrySetResult(true);
         }
 
+        public Task<CloudSyncTaskResponse> WriteNoteAsync(
+            CloudSyncConnection connection,
+            Guid workspaceId,
+            Guid taskItemId,
+            CloudSyncTimelineEntryRequest note,
+            DateTimeOffset? expectedUpdatedAt,
+            bool delete,
+            CancellationToken cancellationToken)
+        {
+            var task = TasksByWorkspace[workspaceId].Single(item => item.Id == taskItemId);
+            var entries = (task.TimelineEntries ?? []).ToList();
+            var deleted = (task.DeletedNoteIds ?? []).ToList();
+            var existing = entries.SingleOrDefault(item => item.Id == note.ClientGeneratedId);
+            if (existing?.UpdatedAt != expectedUpdatedAt || deleted.Contains(note.ClientGeneratedId))
+            {
+                throw new InvalidOperationException("Stale note");
+            }
+
+            if (existing is not null) entries.Remove(existing);
+            if (delete)
+            {
+                deleted.Add(note.ClientGeneratedId);
+            }
+            else
+            {
+                entries.Add(new CloudSyncTimelineEntryResponse(note.ClientGeneratedId, note.Note,
+                    existing?.OccurredAt ?? DateTimeOffset.UtcNow, MapFieldValues(note.FieldValues),
+                    note.IsChecked, DateTimeOffset.UtcNow));
+            }
+            var updated = task with { TimelineEntries = entries, DeletedNoteIds = deleted, LastTouchedAt = DateTimeOffset.UtcNow };
+            ReplaceTask(workspaceId, updated);
+            return Task.FromResult(updated);
+        }
+
         public Task<CloudSyncTaskResponse> UpdateTaskAsync(
             CloudSyncConnection connection,
             Guid workspaceId,
@@ -1734,7 +1798,8 @@ public sealed class SyncApiTests
                 MapFieldValues(fieldValues),
                 timelineEntries,
                 parentTaskItemId,
-                description);
+                description,
+                DeletedNoteIds: []);
 
             TasksByWorkspace[workspaceId].Add(task);
 

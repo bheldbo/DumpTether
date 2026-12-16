@@ -8,9 +8,8 @@ Use it when a cleanup is real but not worth derailing the current task.
 
 ### Desktop release checks after the 0.1.3 preview
 
-- In `SyncService.cs`, replace whole-task note conflict detection with a
-  per-entry baseline and deletion protocol (#126). The existing payload
-  cannot distinguish a new note from a deletion on the opposite device.
+- Extend `SyncService.Notes.cs` to reconcile legacy entry field edits
+  (#126). Current sync preserves both copies when those fields diverge.
 - Exercise role loss, reconnect and profile switching against packaged
   Windows and Linux sidecars (#109). Check legacy local boards previously
   linked to shared sources before broadening offline access. Imported boards

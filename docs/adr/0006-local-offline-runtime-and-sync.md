@@ -282,10 +282,19 @@ not secure erasure of SQLite data. Locally created boards remain available
 offline. The desktop skips browser workspace snapshots and prunes revoked
 items from memory. Account changes and sync runs serialize within the sidecar.
 
-Sync excludes archived trees on either side. For mapped tasks, divergent
-notes or checkbox values produce a conflict before a header update can
-advance the task checkpoint. Automatic recovery requires per-note baselines
-and deletion markers (issues #69, #109 and #126).
+Sync excludes archived trees on either side. Each note uses its stable ID
+and a digest of its last agreed content in a TaskTimelineEntry sync mapping.
+One-sided additions, text changes, checkbox changes and explicit deletions
+can travel independently. Two edits to the same entry preserve both copies.
+A missing ID alone never implies deletion. Detail responses include deleted
+note IDs without their content. The sync PATCH checks the hosted UpdatedAt
+and EF compares that value again when saving. Older servers lack these
+guards, so desktop defers divergent writes until the server is updated.
+
+Desktop serializes linked-board deletion checks with enrollment and sync.
+Task, subtask and board deletion stay blocked locally on linked boards
+until a cross-device deletion protocol exists (#69). A missing mapped cloud
+task reports failure instead of being recreated.
 
 While a cloud account is connected, the desktop sidecar connects outbound to
 the hosted SignalR hub. Hosted events become local invalidation events and
@@ -296,10 +305,9 @@ offline.
 
 Not included in the first pass:
 
-- later edits/deletes to already-synced note/timeline entries
 - updating already-mapped local templates from later cloud template edits
 - updating already-synced entry-level field values
-- archive/delete/tombstone sync
+- archive and permanent task deletion sync
 - field-level merge UI
 
 This keeps the implementation honest while proving the core mapping path.

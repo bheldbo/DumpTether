@@ -2044,6 +2044,10 @@ function App() {
     subtaskId: string,
   ) => {
     try {
+      if (cloudLinkedWorkspaceIds.includes(parentTaskItem.workspaceId)) {
+        showToast(t('cleanupCloudLinkedUnavailable'), 'warning');
+        return;
+      }
       const updatedParent = await deleteSubtask(parentTaskItem.id, subtaskId, {
         workspaceId: parentTaskItem.workspaceId,
       });
@@ -2446,6 +2450,10 @@ function App() {
         throw new Error(t('selectedTasksUnavailable'));
       }
 
+      if (cloudLinkedWorkspaceIds.some((id) => taskIdsByWorkspace.has(id))) {
+        showToast(t('cleanupCloudLinkedUnavailable'), 'warning');
+        return;
+      }
       await Promise.all([...taskIdsByWorkspace.entries()].map(([workspaceId, workspaceTaskIds]) =>
         deleteTaskItemsPermanently(
           { taskItemIds: workspaceTaskIds },
@@ -2576,6 +2584,10 @@ function App() {
         return;
       }
 
+      if (cloudLinkedWorkspaceIds.includes(workspaceId)) {
+        showToast(t('cleanupCloudLinkedUnavailable'), 'warning');
+        return;
+      }
       await deleteWorkspace(workspaceId);
       setWorkspaces((currentWorkspaces) =>
         currentWorkspaces.filter((currentWorkspace) => currentWorkspace.id !== workspaceId),

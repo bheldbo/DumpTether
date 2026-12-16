@@ -54,6 +54,12 @@ public interface ITaskItemService
         AddTaskTimelineEntryRequest request,
         CancellationToken cancellationToken);
 
+    Task<TaskItemDetailResponse?> SyncNoteAsync(
+        Guid taskItemId,
+        Guid entryId,
+        SyncNoteRequest request,
+        CancellationToken cancellationToken);
+
     Task<TaskItemDetailResponse?> UpdateTimelineEntryAsync(
         Guid taskItemId,
         Guid entryId,

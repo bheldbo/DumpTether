@@ -64,7 +64,8 @@ public sealed record TaskItemDetailResponse(
     int CheckedCount = 0,
     int CheckboxCount = 0,
     string? Description = null,
-    DateTimeOffset? ParentArchivedAt = null);
+    DateTimeOffset? ParentArchivedAt = null,
+    IReadOnlyList<Guid>? DeletedNoteIds = null);
 
 public sealed record TaskItemViewCountResponse(
     Guid ViewId,

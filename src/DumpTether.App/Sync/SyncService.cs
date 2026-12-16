@@ -8,25 +8,9 @@ using DumpTether.Domain;
 
 namespace DumpTether.App.Sync;
 
-internal sealed class SyncService : ISyncService
+internal sealed partial class SyncService : ISyncService
 {
     private const string DefaultLocalDesktopDeviceId = "local-desktop";
-    // One profile per desktop sidecar. Serialize sync with account and access changes.
-    private static readonly SemaphoreSlim ProfileLock = new(1, 1);
-
-    private static async Task<T> WithProfileLockAsync<T>(Func<Task<T>> operation, CancellationToken token)
-    {
-        await ProfileLock.WaitAsync(token);
-        try
-        {
-            return await operation();
-        }
-        finally
-        {
-            ProfileLock.Release();
-        }
-    }
-
     private readonly IAuthRepository _authRepository;
     private readonly ICloudSessionProtector _cloudSessionProtector;
     private readonly ICloudSyncClient _cloudSyncClient;
@@ -109,7 +93,7 @@ internal sealed class SyncService : ISyncService
     public Task<CloudSyncAccountResponse> ConnectCloudAccountAsync(
         ConnectCloudAccountRequest request,
         CancellationToken cancellationToken) =>
-        WithProfileLockAsync(() => ConnectCloudAccountLockedAsync(request, cancellationToken), cancellationToken);
+        DesktopSyncGate.WithProfileLockAsync(() => ConnectCloudAccountLockedAsync(request, cancellationToken), cancellationToken);
 
     private async Task<CloudSyncAccountResponse> ConnectCloudAccountLockedAsync(
         ConnectCloudAccountRequest request,
@@ -193,7 +177,7 @@ internal sealed class SyncService : ISyncService
 
     public Task<ReconcileCloudWorkspacesResponse> ReconcileCloudWorkspacesAsync(
         CancellationToken cancellationToken) =>
-        WithProfileLockAsync(() => ReconcileCloudWorkspacesLockedAsync(cancellationToken), cancellationToken);
+        DesktopSyncGate.WithProfileLockAsync(() => ReconcileCloudWorkspacesLockedAsync(cancellationToken), cancellationToken);
 
     private async Task<ReconcileCloudWorkspacesResponse> ReconcileCloudWorkspacesLockedAsync(
         CancellationToken cancellationToken)
@@ -226,7 +210,7 @@ internal sealed class SyncService : ISyncService
 
     public Task<DisconnectCloudAccountResponse> DisconnectCloudAccountAsync(
         CancellationToken cancellationToken) =>
-        WithProfileLockAsync(() => DisconnectCloudAccountLockedAsync(cancellationToken), cancellationToken);
+        DesktopSyncGate.WithProfileLockAsync(() => DisconnectCloudAccountLockedAsync(cancellationToken), cancellationToken);
 
     private async Task<DisconnectCloudAccountResponse> DisconnectCloudAccountLockedAsync(
         CancellationToken cancellationToken)
@@ -299,7 +283,12 @@ internal sealed class SyncService : ISyncService
         return MapRoot(syncRoot);
     }
 
-    public async Task<SyncRootResponse> LinkWorkspaceRootAsync(
+    public Task<SyncRootResponse> LinkWorkspaceRootAsync(
+        LinkWorkspaceSyncRootRequest request,
+        CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithProfileLockAsync(() => LinkWorkspaceRootLockedAsync(request, cancellationToken), cancellationToken);
+
+    private async Task<SyncRootResponse> LinkWorkspaceRootLockedAsync(
         LinkWorkspaceSyncRootRequest request,
         CancellationToken cancellationToken)
     {
@@ -506,7 +495,7 @@ internal sealed class SyncService : ISyncService
         SyncWorkspaceWithCloudRequest request,
         CancellationToken cancellationToken)
     {
-        return await WithProfileLockAsync(
+        return await DesktopSyncGate.WithProfileLockAsync(
             () => SyncWorkspaceWithCloudCoreAsync(workspaceId, request, cancellationToken), cancellationToken);
     }
 
@@ -584,7 +573,9 @@ internal sealed class SyncService : ISyncService
             .Select(mapping => mapping.RemoteId!.Value)
             .ToHashSet();
 
-        var stats = new SyncWorkspaceStats();
+        var noteMappings = await _syncRepository.ListMappingsForRootAsync(
+            root.Id, SyncEntityType.TaskTimelineEntry, trackChanges: true, cancellationToken);
+        var stats = new SyncWorkspaceStats(noteMappings.ToDictionary(item => item.LocalId), request);
         var messages = new List<string>();
         remoteWorkspace = await SyncWorkspaceMetadataAsync(
             connection,
@@ -645,8 +636,19 @@ internal sealed class SyncService : ISyncService
                 {
                     if (excludedIds.Contains(localTask.Id) ||
                         !mappings.TryGetValue(localTask.Id, out var mapping) ||
-                        mapping.RemoteId is not Guid remoteTaskId ||
-                        !remoteTasks.TryGetValue(remoteTaskId, out var remoteTask))
+                        mapping.RemoteId is not Guid remoteTaskId)
+                    {
+                        continue;
+                    }
+
+                    if (!remoteTasks.TryGetValue(remoteTaskId, out var remoteTask))
+                    {
+                        mapping.MarkSyncFailed("Mapped cloud task was not found.", _clock.UtcNow);
+                        stats.Failed++;
+                        continue;
+                    }
+
+                    if (remoteTask.ArchivedAt.HasValue)
                     {
                         continue;
                     }
@@ -1166,7 +1168,8 @@ internal sealed class SyncService : ISyncService
 
                     remoteParentTaskItemId = parentMapping.RemoteId.Value;
                 }
-                var createdRemoteTask = await _cloudSyncClient.CreateTaskAsync(
+                var createdRemoteTask = remoteTasks.GetValueOrDefault(localTask.Id) ??
+                    await _cloudSyncClient.CreateTaskAsync(
                     connection,
                     remoteWorkspaceId,
                     new CloudSyncCreateTaskRequest(
@@ -1188,6 +1191,21 @@ internal sealed class SyncService : ISyncService
                     CreateRemoteVersion(createdRemoteTask),
                     _clock.UtcNow);
                 remoteTasks[createdRemoteTask.Id] = createdRemoteTask;
+                // A lost response can leave the task on both devices without a checkpoint.
+                // Compare the returned copy before treating any of its notes as agreed.
+                if (createdRemoteTask.ParentTaskItemId != remoteParentTaskItemId ||
+                    TaskPayloadDiffers(localTask, createdRemoteTask, remoteTemplate.RemoteTemplateId, remoteFieldValues))
+                {
+                    mapping.MarkConflict(_clock.UtcNow);
+                    stats.Conflicts++;
+                    messages.Add($"The existing cloud copy of \"{localTask.Title}\" differs.");
+                    return;
+                }
+                if (!await MergeNotesAsync(connection, root, localTask, createdRemoteTask, remoteTemplate,
+                        mapping, stats, messages, cancellationToken))
+                {
+                    return;
+                }
                 stats.Pushed++;
                 return;
             }
@@ -1208,7 +1226,8 @@ internal sealed class SyncService : ISyncService
                 localTask,
                 messages,
                 cancellationToken);
-            if (KeepDivergentNotes(localTask, remoteTask, templateProjection, mapping, stats, messages))
+            if (!await MergeNotesAsync(connection, root, localTask, remoteTask, templateProjection,
+                    mapping, stats, messages, cancellationToken))
             {
                 return;
             }
@@ -1277,6 +1296,12 @@ internal sealed class SyncService : ISyncService
                 CreateRemoteVersion(remoteTask),
                 _clock.UtcNow);
         }
+        catch (NoteConflictException)
+        {
+            mapping.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add("A note changed during sync. Both copies were kept.");
+        }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException)
         {
             mapping.MarkSyncFailed(exception.Message, _clock.UtcNow);
@@ -1303,13 +1328,17 @@ internal sealed class SyncService : ISyncService
 
             var templateProjection = await ResolveMappedRemoteTaskTemplateProjectionAsync(
                 connection, trackedLocalTask, remoteTask, cancellationToken);
-            if (KeepDivergentNotes(trackedLocalTask, remoteTask, templateProjection, mapping, stats, messages) ||
-                !remoteChanged)
+            if (!await MergeNotesAsync(connection, root, trackedLocalTask, remoteTask, templateProjection,
+                    mapping, stats, messages, cancellationToken) || !remoteChanged)
             {
                 return;
             }
 
-            if (localChanged)
+            var fields = CloudSyncTemplatePayloadMapper.BuildRemoteFieldValuePayload(
+                trackedLocalTask, templateProjection.LocalToRemoteFieldIds);
+            if (localChanged && (TaskPayloadDiffers(trackedLocalTask, remoteTask,
+                    templateProjection.RemoteTemplateId, fields) ||
+                trackedLocalTask.FieldValues.Count != (remoteTask.FieldValues?.Count ?? 0)))
             {
                 mapping.MarkConflict(_clock.UtcNow);
                 stats.Conflicts++;
@@ -1333,6 +1362,12 @@ internal sealed class SyncService : ISyncService
                 remoteTask.Id,
                 CreateRemoteVersion(remoteTask),
                 _clock.UtcNow);
+        }
+        catch (NoteConflictException)
+        {
+            mapping.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add("A note changed during sync. Both copies were kept.");
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException)
         {
@@ -1365,15 +1400,24 @@ internal sealed class SyncService : ISyncService
             projectId: null,
             trackChanges: true,
             cancellationToken);
-        var localTask = existingLocalTask ??
-            TaskItem.Create(
+        if (existingLocalTask is not null)
+        {
+            // A pull-only retry cannot establish which side created the matching ID.
+            var pending = await EnsureMappingForLocalTaskAsync(root, existingLocalTask, mappings, cancellationToken);
+            pending.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add($"Existing local copy of \"{remoteTask.Title}\" needs a two-way sync.");
+            return;
+        }
+
+        var localTask = TaskItem.Create(
                 remoteTask.Id,
                 localWorkspaceId,
                 projectId: null,
                 remoteTask.Title,
                 _clock.UtcNow,
                 localTemplate.LocalTemplateId);
-        if (existingLocalTask is null && remoteTask.ParentTaskItemId.HasValue)
+        if (remoteTask.ParentTaskItemId.HasValue)
         {
             var localParentId = mappings.Values
                 .Where(mapping => mapping.RemoteId == remoteTask.ParentTaskItemId)
@@ -1404,10 +1448,7 @@ internal sealed class SyncService : ISyncService
             localTemplate,
             remoteTask);
 
-        if (existingLocalTask is null)
-        {
-            await _taskItemRepository.AddAsync(localTask, cancellationToken);
-        }
+        await _taskItemRepository.AddAsync(localTask, cancellationToken);
 
         var mapping = mappings.TryGetValue(localTask.Id, out var existingMapping)
             ? existingMapping
@@ -1426,12 +1467,9 @@ internal sealed class SyncService : ISyncService
         }
 
         mappings[localTask.Id] = mapping;
-        if (existingLocalTask is null)
-        {
-            // A following cloud subtask resolves its parent through the repository.
-            // Persist each newly imported root before the next hierarchy item is pulled.
-            await _taskItemRepository.SaveChangesAsync(cancellationToken);
-        }
+        await RecordInitialNotesAsync(root, remoteTask, stats, cancellationToken);
+        // A following cloud subtask resolves its parent through the repository.
+        await _taskItemRepository.SaveChangesAsync(cancellationToken);
 
         stats.Pulled++;
     }
@@ -1456,30 +1494,6 @@ internal sealed class SyncService : ISyncService
             .ToList();
 
         return entries.Count == 0 ? null : entries;
-    }
-
-    // Without a per-note baseline a missing ID could be an addition or a deletion.
-    // Preserve both sides and the previous checkpoint instead of resurrecting deleted notes.
-    private bool KeepDivergentNotes(
-        TaskItem local, CloudSyncTaskResponse remote, RemoteTaskTemplateProjection projection,
-        SyncMapping mapping, SyncWorkspaceStats stats, List<string> messages)
-    {
-        var localNotes = BuildRemoteTimelineEntryPayload(local, projection.LocalToRemoteFieldIds) ?? [];
-        var remoteNotes = (remote.TimelineEntries ?? []).ToDictionary(note => note.Id);
-        if (localNotes.Count == remoteNotes.Count && localNotes.All(note =>
-            remoteNotes.TryGetValue(note.ClientGeneratedId, out var other) &&
-            note.Note == other.Details && note.IsChecked == other.IsChecked &&
-            (note.FieldValues?.Count ?? 0) == (other.FieldValues?.Count ?? 0) &&
-            (other.FieldValues ?? []).All(field =>
-                note.FieldValues?.GetValueOrDefault(field.FieldDefinitionId) == field.ValueJson)))
-        {
-            return false;
-        }
-
-        mapping.MarkConflict(_clock.UtcNow);
-        stats.Conflicts++;
-        messages.Add($"Notes differ on \"{local.Title}\". Both copies were kept.");
-        return true;
     }
 
     private static bool ApplyRemoteTimelineEntriesToLocal(
@@ -2159,8 +2173,12 @@ internal sealed class SyncService : ISyncService
             mapping.LastError);
     }
 
-    private sealed class SyncWorkspaceStats
+    private sealed class SyncWorkspaceStats(
+        Dictionary<Guid, SyncMapping> notes, SyncWorkspaceWithCloudRequest request)
     {
+        public Dictionary<Guid, SyncMapping> Notes { get; } = notes;
+        public SyncWorkspaceWithCloudRequest Request { get; } = request;
+
         public int Pushed { get; set; }
 
         public int Pulled { get; set; }

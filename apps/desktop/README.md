@@ -26,10 +26,9 @@ archive behavior, sharing boundaries and future sync rules stay in the C# projec
 - `scripts/desktop.ps1 -Target Build` builds the desktop executable and NSIS installer.
 - Linux desktop bundles can be built on a Linux host or Linux CI runner.
 - Installer signing is future release work.
-- A first-pass cloud sync exists for board/task headers, templates, header field
-  values and newly-synced note/entry field values. Linked boards retry in the
-  background and after local changes. Later note edits/deletes, archive/delete
-  sync and richer conflict recovery remain future work.
+- Linked boards retry sync in the background and after local changes.
+  Sync covers board and task headers, templates, new notes, text edits,
+  checkboxes and note deletion. Legacy structured note edits can conflict.
 
 ### Before syncing the next preview
 
@@ -38,9 +37,12 @@ Disconnecting or losing cloud access hides imported boards. Local boards remain
 available offline. During an outage, previously verified imports remain
 available until the cloud session expires.
 
-Notes transfer when a task is first copied. If the copies later differ, sync
-keeps both versions and reports a conflict. Compare the copies before making
-further changes. Archived tasks and their subtasks are skipped.
+Let the first sync finish before editing on another device. Changes to
+different notes can sync together. If both copies of one note changed,
+compare them and make them match before retrying. Archived trees are skipped.
+Desktop blocks permanent board, task and subtask deletion on linked boards.
+Deleting a task on the web does not delete its local copy. A missing cloud
+task is flagged for review.
 
 ## Desktop Configuration
 
@@ -299,12 +301,21 @@ work.
 ## GitHub Release Builds
 
 The workflow `.github/workflows/desktop-release.yml` builds desktop installers on
-GitHub runners and uploads them to a GitHub Release.
+GitHub runners and uploads them to a GitHub Release. The tag must match the
+deployment target version, with an optional prerelease suffix. Run
+`node scripts/configure-client.mjs --target public` from the repository root
+after updating the version. This also updates the Rust and npm lockfiles.
+
+Each runner starts the packaged API in a temporary directory, checks desktop
+authentication, saves a task, restarts the sidecar and reads the task back.
+Run `node scripts/smoke-sidecar.mjs` from `apps/desktop` after a release build
+to repeat this check locally. The test uses a separate SQLite database and
+key directory. Test the installer and native window separately.
 
 - Tag push: pushing `v*` builds Windows and Linux installers and creates/updates
   the release for that tag.
 - Manual run: use `workflow_dispatch` with a tag such as
-  `v0.1.0-desktop-preview`; draft and prerelease are enabled by default.
+  `v0.1.4-desktop-preview`. Draft and prerelease are enabled by default.
 - Windows output: NSIS `.exe` installer.
 - Linux output: AppImage, deb and rpm bundles.
 - macOS is intentionally not included yet because it needs macOS runners,

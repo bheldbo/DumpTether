@@ -10,6 +10,11 @@ const targetPath = resolveTargetPath(options.target);
 const target = readJson(targetPath);
 
 validateTarget(target, targetPath);
+const releaseTag = process.env.DUMPTETHER_RELEASE_TAG;
+const expectedTag = `v${target.version}`;
+if (releaseTag && releaseTag !== expectedTag && !releaseTag.startsWith(expectedTag + '-')) {
+  throw new Error(`Desktop release tag must match ${expectedTag} with an optional prerelease suffix.`);
+}
 
 const generatedTargetPath = join(
   repoRoot,
@@ -22,6 +27,7 @@ const tauriConfigPath = join(
   'apps/desktop/src-tauri/tauri.conf.json',
 );
 const cargoTomlPath = join(repoRoot, 'apps/desktop/src-tauri/Cargo.toml');
+const cargoLockPath = join(repoRoot, 'apps/desktop/src-tauri/Cargo.lock');
 
 const plannedWrites = [
   updateTextFile(generatedTargetPath, () => renderGeneratedTarget(target)),
@@ -58,6 +64,13 @@ const plannedWrites = [
     let updated = replaceTomlValue(cargoToml, 'version', target.version);
     updated = replaceTomlValue(updated, 'description', target.description);
     return updated;
+  }),
+  updateTextFile(cargoLockPath, (lock) => {
+    const desktopVersion = /^(name = "dumptether-desktop"\r?\nversion = )"[^"]+"/m;
+    if (!desktopVersion.test(lock)) {
+      throw new Error('Desktop package missing from Cargo.lock.');
+    }
+    return lock.replace(desktopVersion, `$1"${target.version}"`);
   }),
 ].filter(Boolean);
 

@@ -274,6 +274,29 @@ public sealed class TaskItemsController : ControllerBase
     }
 
     [EnableRateLimiting("task-writes")]
+    [HttpPatch("{id:guid}/timeline/{entryId:guid}/sync")]
+    public async Task<ActionResult<TaskItemDetailResponse>> SyncNote(
+        Guid id,
+        Guid entryId,
+        SyncNoteRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await _taskItemService.SyncNoteAsync(id, entryId, request, cancellationToken);
+            return response is null ? NotFound() : Ok(response);
+        }
+        catch (NoteConflictException exception)
+        {
+            return Conflict(new { error = exception.Message });
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException)
+        {
+            return BadRequest(new { error = exception.Message });
+        }
+    }
+
+    [EnableRateLimiting("task-writes")]
     [HttpPatch("{id:guid}/timeline/{entryId:guid}")]
     public async Task<ActionResult<TaskItemDetailResponse>> UpdateTimelineEntry(
         Guid id,
