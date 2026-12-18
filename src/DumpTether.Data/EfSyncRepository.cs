@@ -28,6 +28,17 @@ internal sealed class EfSyncRepository : ISyncRepository
             .ToListAsync(cancellationToken);
     }
 
+    // Reconciliation must see hidden imports to restore the same board after a re-grant.
+    public async Task<IReadOnlyList<SyncRoot>> ListRootsForReconciliationAsync(
+        Guid localUserId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.SyncRoots.AsTracking()
+            .Where(root => _dbContext.WorkspaceMemberships.Any(membership =>
+                membership.UserId == localUserId && membership.WorkspaceId == root.LocalWorkspaceId))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<SyncRoot?> GetRootByLocalWorkspaceAsync(
         Guid localWorkspaceId,
         bool trackChanges,

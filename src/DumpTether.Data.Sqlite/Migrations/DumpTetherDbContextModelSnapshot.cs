@@ -1032,6 +1032,7 @@ namespace DumpTether.Data.Sqlite.Migrations
                         .HasColumnName("task_item_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
 

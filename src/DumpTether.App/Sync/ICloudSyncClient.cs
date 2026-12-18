@@ -61,6 +61,15 @@ public interface ICloudSyncClient
         CloudSyncCreateTaskRequest request,
         CancellationToken cancellationToken);
 
+    Task<CloudSyncTaskResponse> WriteNoteAsync(
+        CloudSyncConnection connection,
+        Guid workspaceId,
+        Guid taskItemId,
+        CloudSyncTimelineEntryRequest note,
+        DateTimeOffset? expectedUpdatedAt,
+        bool delete,
+        CancellationToken cancellationToken);
+
     Task<CloudSyncTaskResponse> UpdateTaskAsync(
         CloudSyncConnection connection,
         Guid workspaceId,

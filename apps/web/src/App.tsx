@@ -65,6 +65,7 @@ import {
   forgotPassword,
   getAccountDeletion,
   getCloudSyncAccount,
+  getCurrentUser,
   guestLogin,
   getTaskItem,
   getWorkspace,
@@ -422,11 +423,66 @@ function App() {
     }
   }, [showToast, t]);
 
+  const desktopCatalogRef = useRef<WorkspaceResponse[]>([]);
+  const cloudSessionVersion = useRef(0);
+  const pruneDesktopCatalog = useCallback((allowedIds: Set<string>) => {
+    const previous = desktopCatalogRef.current;
+    setCurrentUser((user) => {
+      if (!user || user.workspaces.every((board) => allowedIds.has(board.id))) return user;
+      return { ...user, workspaces: user.workspaces.filter((board) => allowedIds.has(board.id)) };
+    });
+    if (previous.every((board) => allowedIds.has(board.id))) return;
+    desktopCatalogRef.current = previous.filter((board) => allowedIds.has(board.id));
+    setWorkspaces(desktopCatalogRef.current);
+    setTaskItems((items) => items.filter((item) => allowedIds.has(item.workspaceId)));
+    setKnownStatuses([]);
+    setTaskColorOptions([]);
+    setViewCounts({});
+    const selection = cloudSyncSelectionRef.current;
+    if (selection.taskWorkspaceId && !allowedIds.has(selection.taskWorkspaceId)) {
+      setSelectedTaskId(null);
+      setSelectedTaskWorkspaceId(null);
+      setSelectedTask(null);
+      setIsLoadingDetail(false);
+      setTaskHasUnsavedChanges(false);
+    }
+    if (selection.workspaceId && !allowedIds.has(selection.workspaceId)) {
+      setCurrentWorkspaceId(null);
+      window.localStorage.removeItem(workspaceStorageKey);
+      setWorkspace(null);
+      setSelectedWorkspaceId(null);
+      setSavedViews([]);
+      setProjects([]);
+      setWorkspaceMembers([]);
+      setWorkspaceInvitations([]);
+    }
+  }, [setTaskHasUnsavedChanges]);
+
+  const invalidateCloudImports = useCallback((allowedIds?: Set<string>) => {
+    cloudSessionVersion.current += 1;
+    workspaceLoadAbortRef.current?.abort();
+    cloudSyncPendingRef.current.clear();
+    cloudSyncRetryAfterRef.current.clear();
+    const imports = new Set(syncRootsRef.current
+      .filter((root) => root.origin === 'CloudImported' || root.origin === 2)
+      .map((root) => root.localWorkspaceId));
+    pruneDesktopCatalog(allowedIds ?? new Set(desktopCatalogRef.current
+      .filter((board) => !imports.has(board.id)).map((board) => board.id)));
+    syncRootsRef.current = [];
+    setSyncRoots([]);
+  }, [pruneDesktopCatalog]);
+
   const loadAuth = useCallback(async () => {
     setIsLoadingAuth(true);
+    const version = cloudSessionVersion.current;
 
     try {
       const session = await loadAuthSession();
+      const account = session.localDesktopSessionIsActive ? await getCloudSyncAccount() : null;
+      if (version !== cloudSessionVersion.current) return;
+      if (session.localDesktopSessionIsActive) {
+        pruneDesktopCatalog(new Set(session.currentUser?.workspaces.map((board) => board.id)));
+      }
       setAuthOptions(session.authOptions);
       setAuthSessions(session.authSessions);
       setConnectionStatus('online');
@@ -434,9 +490,7 @@ function App() {
       setIncomingWorkspaceInvitations(session.incomingWorkspaceInvitations);
       setIncomingTaskShares(session.incomingTaskShares);
       setLocalDesktopSessionIsActive(session.localDesktopSessionIsActive);
-      setCloudSyncAccount(session.localDesktopSessionIsActive
-        ? await getCloudSyncAccount()
-        : null);
+      setCloudSyncAccount(account);
       setTemporarySessionIsActive(session.temporarySessionIsActive);
       if (
         session.currentUser &&
@@ -468,11 +522,24 @@ function App() {
       }
       setErrorMessage(null);
     } catch (error) {
+      if (version !== cloudSessionVersion.current) return;
+      if (desktopCatalogRef.current.length) invalidateCloudImports();
       setConnectionStatus('offline');
       setCloudSyncAccount(null);
       setErrorMessage(getErrorMessage(error));
     } finally {
       setIsLoadingAuth(false);
+    }
+  }, [invalidateCloudImports, pruneDesktopCatalog, showToast]);
+
+  // Refresh account settings without unmounting an open local task editor.
+  const refreshDesktopMemberships = useCallback(async () => {
+    const version = cloudSessionVersion.current;
+    try {
+      const user = await getCurrentUser();
+      if (version === cloudSessionVersion.current) setCurrentUser(user);
+    } catch (error) {
+      if (version === cloudSessionVersion.current) showToast(getErrorMessage(error), 'warning');
     }
   }, [showToast]);
 
@@ -548,16 +615,13 @@ function App() {
         if (!isCurrentLoad()) {
           return;
         }
+        if (localDesktopSessionIsActive) {
+          pruneDesktopCatalog(new Set(workspaceList.map((board) => board.id)));
+        }
         const catalogRoots = localDesktopSessionIsActive
           ? await listWorkspaceSyncRoots({
               signal: controller.signal,
               workspaceId: null,
-            }).catch((error) => {
-              if (isAbortError(error)) {
-                throw error;
-              }
-
-              return [];
             })
           : [];
         const revokedCloudWorkspaceIds = new Set(
@@ -673,6 +737,11 @@ function App() {
           viewCountResponses.map((viewCount) => [viewCount.viewId, viewCount.count]),
         );
 
+        const allowedIds = new Set(resolvedWorkspaceList.map((board) => board.id));
+        if (localDesktopSessionIsActive) {
+          desktopCatalogRef.current = resolvedWorkspaceList;
+          syncRootsRef.current = roots;
+        }
         setWorkspaces(resolvedWorkspaceList);
         setWorkspace(workspaceInfo);
         setSelectedWorkspaceId(workspaceInfo.id);
@@ -691,6 +760,7 @@ function App() {
 
           const mergedItems = new Map(selectedTasks.map((taskItem) => [taskItem.id, taskItem]));
           currentItems.forEach((taskItem) => {
+            if (localDesktopSessionIsActive && !allowedIds.has(taskItem.workspaceId)) return;
             const loadedTask = mergedItems.get(taskItem.id);
             if (!loadedTask || taskItem.lastTouchedAt >= loadedTask.lastTouchedAt) {
               mergedItems.set(taskItem.id, taskItem);
@@ -735,7 +805,7 @@ function App() {
         setErrorMessage(getErrorMessage(error));
       } finally {
         if (isCurrentLoad()) {
-          if (showLoading && !cachedSnapshotWasUsed) {
+          if (!cachedSnapshotWasUsed) {
             setIsLoadingWorkspace(false);
           }
           setIsRefreshingWorkspace(false);
@@ -747,6 +817,7 @@ function App() {
       currentUser,
       currentViewId,
       localDesktopSessionIsActive,
+      pruneDesktopCatalog,
       selectedTask,
       selectedTaskId,
       selectedWorkspaceId,
@@ -858,9 +929,10 @@ function App() {
       if (selectedTaskId && (message.taskItemId === selectedTaskId ||
         selectedTaskRef.current?.subtaskPreviews?.some((child) => child.id === message.taskItemId))) {
         const request = ++detailRequest;
+        const version = cloudSessionVersion.current;
         void getTaskItem(selectedTaskId, { workspaceId: selectedTaskRequestWorkspaceId })
           .then((taskItem) => {
-            if (isDisposed || request !== detailRequest || taskHasUnsavedChanges()) {
+            if (isDisposed || version !== cloudSessionVersion.current || request !== detailRequest || taskHasUnsavedChanges()) {
               return;
             }
 
@@ -868,7 +940,7 @@ function App() {
             setSelectedTask(taskItem);
           })
           .catch(() => {
-            if (isDisposed || request !== detailRequest || taskHasUnsavedChanges()) {
+            if (isDisposed || version !== cloudSessionVersion.current || request !== detailRequest || taskHasUnsavedChanges()) {
               return;
             }
 
@@ -932,7 +1004,26 @@ function App() {
     workspace,
   ]);
 
+  const refreshAccessAfterSyncFailure = useCallback(async (version: number) => {
+    try {
+      const [account, boards] = await Promise.all([
+        getCloudSyncAccount(),
+        listWorkspaces({ workspaceId: null }),
+      ]);
+      if (version !== cloudSessionVersion.current) return;
+      const allowed = new Set(boards.map((board) => board.id));
+      if (!account?.isConnected || desktopCatalogRef.current.some((board) => !allowed.has(board.id))) {
+        invalidateCloudImports(allowed);
+        setCloudSyncAccount(account);
+        void refreshDesktopMemberships();
+      }
+    } catch {
+      // A transport failure alone cannot establish that the account was revoked.
+    }
+  }, [invalidateCloudImports, refreshDesktopMemberships]);
+
   const performBackgroundCloudSync = useCallback(async (workspaceId: string) => {
+    const version = cloudSessionVersion.current;
     if (
       !localDesktopSessionIsActive ||
       !cloudSyncAccount?.isConnected
@@ -943,6 +1034,8 @@ function App() {
     const root = syncRootsRef.current.find(
       (candidate) =>
         candidate.localWorkspaceId === workspaceId &&
+        candidate.status !== 'AccessRevoked' &&
+        desktopCatalogRef.current.some((board) => board.id === workspaceId) &&
         Boolean(candidate.remoteWorkspaceId),
     );
     if (!root) {
@@ -966,6 +1059,7 @@ function App() {
         pushLocalChanges: true,
         pullRemoteChanges: true,
       });
+      if (version !== cloudSessionVersion.current) return;
       setSyncRoots((currentRoots) => {
         const nextRoots = currentRoots.some((candidate) => candidate.id === response.root.id)
           ? currentRoots.map((candidate) =>
@@ -977,7 +1071,14 @@ function App() {
       cloudSyncRetryAfterRef.current.delete(workspaceId);
 
       try {
-        setCloudSyncAccount(await getCloudSyncAccount());
+        const account = await getCloudSyncAccount();
+        if (version !== cloudSessionVersion.current) return;
+        setCloudSyncAccount(account);
+        if (!account?.isConnected) {
+          invalidateCloudImports();
+          await loadWorkspace(undefined, undefined, { force: true });
+          return;
+        }
       } catch {
         // Sync succeeded; stale account presentation is less harmful than failing the sync.
       }
@@ -1006,6 +1107,7 @@ function App() {
         const refreshedTask = await getTaskItem(taskId, { workspaceId });
         const latestSelection = cloudSyncSelectionRef.current;
         if (
+          version === cloudSessionVersion.current &&
           latestSelection.taskId === taskId &&
           latestSelection.taskWorkspaceId === workspaceId
         ) {
@@ -1015,7 +1117,10 @@ function App() {
         }
       }
     } catch (error) {
+      if (version !== cloudSessionVersion.current) return;
       const now = Date.now();
+      await refreshAccessAfterSyncFailure(version);
+      if (version !== cloudSessionVersion.current) return;
       cloudSyncPendingRef.current.add(workspaceId);
       cloudSyncRetryAfterRef.current.set(workspaceId, now + 30000);
       if (now - cloudSyncFailureToastAtRef.current > 60000) {
@@ -1038,6 +1143,8 @@ function App() {
     }
   }, [
     cloudSyncAccount?.isConnected,
+    refreshAccessAfterSyncFailure,
+    invalidateCloudImports,
     loadWorkspace,
     localDesktopSessionIsActive,
     showToast,
@@ -1057,18 +1164,32 @@ function App() {
     }
 
     cloudCatalogReconcileInFlightRef.current = true;
+    const version = cloudSessionVersion.current;
     try {
       const response = await reconcileCloudWorkspaces({ workspaceId: null });
-      setSyncRoots(response.roots);
-      syncRootsRef.current = response.roots;
+      if (version !== cloudSessionVersion.current) return;
+      // Reconciliation reports sync state. The local API decides which boards
+      // remain accessible, including when a role changed on an existing root.
+      const boards = await listWorkspaces({ workspaceId: null });
+      if (version !== cloudSessionVersion.current) return;
+      const allowedIds = new Set(boards.map((board) => board.id));
+      const lostAccess = desktopCatalogRef.current.some((board) => !allowedIds.has(board.id));
+      const catalogChanged = lostAccess || boards.length !== desktopCatalogRef.current.length;
+      if (lostAccess) invalidateCloudImports(allowedIds);
+      const roots = response.roots.filter((root) => allowedIds.has(root.localWorkspaceId));
+      setSyncRoots(roots);
+      syncRootsRef.current = roots;
 
-      if (response.imported > 0 || response.accessRevoked > 0) {
+      if (response.imported > 0 || catalogChanged) {
+        void refreshDesktopMemberships();
         await loadWorkspace(currentViewId, selectedWorkspaceId, {
           force: true,
           silent: true,
         });
       }
     } catch (error) {
+      await refreshAccessAfterSyncFailure(version);
+      if (version !== cloudSessionVersion.current) return;
       const now = Date.now();
       if (now - cloudSyncFailureToastAtRef.current > 60000) {
         cloudSyncFailureToastAtRef.current = now;
@@ -1080,6 +1201,9 @@ function App() {
   }, [
     cloudSyncAccount?.isConnected,
     currentViewId,
+    refreshAccessAfterSyncFailure,
+    invalidateCloudImports,
+    refreshDesktopMemberships,
     loadWorkspace,
     localDesktopSessionIsActive,
     selectedWorkspaceId,
@@ -1088,6 +1212,24 @@ function App() {
   ]);
   performBackgroundCloudSyncRef.current = performBackgroundCloudSync;
   reconcileCloudWorkspaceCatalogRef.current = reconcileCloudWorkspaceCatalog;
+
+  useEffect(() => {
+    if (!localDesktopSessionIsActive || !cloudSyncAccount?.isConnected) return;
+    const expiresAt = Date.parse(cloudSyncAccount.sessionExpiresAt);
+    let timer: number;
+    const checkExpiry = () => {
+      const remaining = expiresAt - Date.now();
+      if (remaining > 0) {
+        timer = window.setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      invalidateCloudImports();
+      setCloudSyncAccount(null);
+      void loadWorkspace(undefined, undefined, { force: true });
+    };
+    checkExpiry();
+    return () => window.clearTimeout(timer);
+  }, [cloudSyncAccount, invalidateCloudImports, loadWorkspace, localDesktopSessionIsActive]);
 
   useEffect(() => {
     if (!localDesktopSessionIsActive || !cloudSyncAccount?.isConnected) {
@@ -1149,6 +1291,7 @@ function App() {
     }
 
     let requestIsStale = false;
+    const version = cloudSessionVersion.current;
     const controller = new AbortController();
     setIsLoadingDetail(true);
 
@@ -1157,7 +1300,8 @@ function App() {
       signal: controller.signal,
     })
       .then((taskItem) => {
-        if (requestIsStale) {
+        if (requestIsStale || (version !== cloudSessionVersion.current &&
+          !desktopCatalogRef.current.some((board) => board.id === taskItem.workspaceId))) {
           return;
         }
 
@@ -1900,6 +2044,10 @@ function App() {
     subtaskId: string,
   ) => {
     try {
+      if (cloudLinkedWorkspaceIds.includes(parentTaskItem.workspaceId)) {
+        showToast(t('cleanupCloudLinkedUnavailable'), 'warning');
+        return;
+      }
       const updatedParent = await deleteSubtask(parentTaskItem.id, subtaskId, {
         workspaceId: parentTaskItem.workspaceId,
       });
@@ -1948,8 +2096,10 @@ function App() {
     workspaceId: string,
     requestBody: SyncWorkspaceWithCloudRequest,
   ): Promise<SyncWorkspaceWithCloudResponse> => {
+    const version = cloudSessionVersion.current;
     try {
       const response = await syncWorkspaceWithCloud(workspaceId, requestBody);
+      if (version !== cloudSessionVersion.current) return response;
       setSyncRoots((currentRoots) => {
         const nextRoots = currentRoots.some((candidate) => candidate.id === response.root.id)
           ? currentRoots.map((candidate) =>
@@ -1981,14 +2131,10 @@ function App() {
   const handleConnectCloudAccount = async (requestBody: ConnectCloudAccountRequest) => {
     try {
       const account = await connectCloudSyncAccount(requestBody);
+      invalidateCloudImports();
       setCloudSyncAccount(account);
-      const reconciliation = await reconcileCloudWorkspaces({ workspaceId: null });
-      setSyncRoots(reconciliation.roots);
-      syncRootsRef.current = reconciliation.roots;
-      await loadWorkspace(currentViewId, selectedWorkspaceId, {
-        force: true,
-        silent: true,
-      });
+      // Connecting already reconciles the catalog in the desktop sidecar.
+      await Promise.all([refreshDesktopMemberships(), loadWorkspace(currentViewId, selectedWorkspaceId, { force: true })]);
       showToast(t('cloudAccountConnected'), 'info');
     } catch (error) {
       const message = getErrorMessage(error);
@@ -2000,7 +2146,9 @@ function App() {
   const handleDisconnectCloudAccount = async () => {
     try {
       await disconnectCloudSyncAccount();
+      invalidateCloudImports();
       setCloudSyncAccount(null);
+      await loadWorkspace(currentViewId, selectedWorkspaceId, { force: true });
       showToast(t('cloudAccountDisconnected'), 'info');
     } catch (error) {
       const message = getErrorMessage(error);
@@ -2302,6 +2450,10 @@ function App() {
         throw new Error(t('selectedTasksUnavailable'));
       }
 
+      if (cloudLinkedWorkspaceIds.some((id) => taskIdsByWorkspace.has(id))) {
+        showToast(t('cleanupCloudLinkedUnavailable'), 'warning');
+        return;
+      }
       await Promise.all([...taskIdsByWorkspace.entries()].map(([workspaceId, workspaceTaskIds]) =>
         deleteTaskItemsPermanently(
           { taskItemIds: workspaceTaskIds },
@@ -2432,6 +2584,10 @@ function App() {
         return;
       }
 
+      if (cloudLinkedWorkspaceIds.includes(workspaceId)) {
+        showToast(t('cleanupCloudLinkedUnavailable'), 'warning');
+        return;
+      }
       await deleteWorkspace(workspaceId);
       setWorkspaces((currentWorkspaces) =>
         currentWorkspaces.filter((currentWorkspace) => currentWorkspace.id !== workspaceId),

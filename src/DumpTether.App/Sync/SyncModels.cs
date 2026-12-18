@@ -123,7 +123,8 @@ public sealed record CloudSyncTaskResponse(
     IReadOnlyList<CloudSyncFieldValueResponse>? FieldValues = null,
     IReadOnlyList<CloudSyncTimelineEntryResponse>? TimelineEntries = null,
     Guid? ParentTaskItemId = null,
-    string? Description = null);
+    string? Description = null,
+    IReadOnlyList<Guid>? DeletedNoteIds = null);
 
 public sealed record CloudSyncCreateWorkspaceRequest(
     string Name,
@@ -166,7 +167,8 @@ public sealed record CloudSyncTimelineEntryResponse(
     string? Details,
     DateTimeOffset OccurredAt,
     IReadOnlyList<CloudSyncFieldValueResponse>? FieldValues = null,
-    bool? IsChecked = null);
+    bool? IsChecked = null,
+    DateTimeOffset? UpdatedAt = null);
 
 public sealed record CloudSyncTimelineEntryRequest(
     Guid ClientGeneratedId,

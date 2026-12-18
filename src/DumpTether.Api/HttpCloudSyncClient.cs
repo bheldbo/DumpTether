@@ -116,7 +116,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                 workspace.Color,
                 workspace.CreatedAt,
                 workspace.UpdatedAt ?? workspace.CreatedAt,
-                workspace.Role ?? WorkspaceMembershipRole.Owner,
+                workspace.Role ?? WorkspaceMembershipRole.ReadOnly,
                 workspace.AccessKind))
             .ToList();
     }
@@ -140,7 +140,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
             response.Color,
             response.CreatedAt,
             response.UpdatedAt ?? response.CreatedAt,
-            response.Role ?? WorkspaceMembershipRole.Owner,
+            response.Role ?? WorkspaceMembershipRole.ReadOnly,
             response.AccessKind);
     }
 
@@ -164,7 +164,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
             response.Color,
             response.CreatedAt,
             response.UpdatedAt ?? response.CreatedAt,
-            response.Role ?? WorkspaceMembershipRole.Owner,
+            response.Role ?? WorkspaceMembershipRole.ReadOnly,
             response.AccessKind);
     }
 
@@ -344,6 +344,27 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
         return MapTask(created);
     }
 
+    public async Task<CloudSyncTaskResponse> WriteNoteAsync(
+        CloudSyncConnection connection,
+        Guid workspaceId,
+        Guid taskItemId,
+        CloudSyncTimelineEntryRequest note,
+        DateTimeOffset? expectedUpdatedAt,
+        bool delete,
+        CancellationToken cancellationToken)
+    {
+        var path = $"/api/tasks/{taskItemId}/timeline";
+        var response = expectedUpdatedAt.HasValue
+            ? await SendAsync<TaskItemDetailResponse>(
+                connection, HttpMethod.Patch, $"{path}/{note.ClientGeneratedId}/sync", workspaceId,
+                new SyncNoteRequest(expectedUpdatedAt.Value, note.Note, note.IsChecked, delete), cancellationToken)
+            : await SendAsync<TaskItemDetailResponse>(
+                connection, HttpMethod.Post, path, workspaceId,
+                new AddTaskTimelineEntryRequest(note.Note, BuildFieldValuePayload(note.FieldValues),
+                    note.ClientGeneratedId, note.IsChecked), cancellationToken);
+        return MapTask(response);
+    }
+
     public async Task<CloudSyncTaskResponse> UpdateTaskAsync(
         CloudSyncConnection connection,
         Guid workspaceId,
@@ -465,7 +486,7 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
         object? body,
         CancellationToken cancellationToken)
     {
-        var request = new HttpRequestMessage(method, BuildUri(connection.BaseUrl, path));
+        using var request = new HttpRequestMessage(method, BuildUri(connection.BaseUrl, path));
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             NormalizeSessionToken(connection.SessionToken));
@@ -483,6 +504,17 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
+            if (response.StatusCode == System.Net.HttpStatusCode.Conflict &&
+                path.EndsWith("/sync", StringComparison.Ordinal))
+            {
+                throw new NoteConflictException();
+            }
+
+            if (path == "/api/auth/me" && response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            {
+                throw new CloudSessionRejectedException();
+            }
+
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
             var errorDetail = ReadErrorDetail(responseBody);
 
@@ -637,9 +669,10 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                             value.ValueJson,
                             value.UpdatedAt))
                         .ToList(),
-                    entry.IsChecked))
+                    entry.IsChecked, entry.UpdatedAt))
                 .ToList(),
             taskItem.ParentTaskItemId,
-            taskItem.Description);
+            taskItem.Description,
+            taskItem.DeletedNoteIds);
     }
 }

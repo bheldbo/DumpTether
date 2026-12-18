@@ -1037,6 +1037,7 @@ namespace DumpTether.Data.Migrations
                         .HasColumnName("task_item_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 

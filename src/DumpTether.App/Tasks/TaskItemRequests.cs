@@ -52,6 +52,12 @@ public sealed record AddTaskTimelineEntryRequest(
     Guid? ClientGeneratedId = null,
     bool? IsChecked = null);
 
+public sealed record SyncNoteRequest(
+    DateTimeOffset ExpectedUpdatedAt,
+    [MaxLength(4000)] string? Note,
+    bool? IsChecked,
+    bool Delete);
+
 public sealed record UpdateTaskTimelineEntryRequest(
     [MaxLength(4000)]
     string? Note,

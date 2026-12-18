@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using DumpTether.App.Auth;
 using DumpTether.App.LiveUpdates;
 using DumpTether.App.Notifications;
+using DumpTether.App.Sync;
 using DumpTether.App.Tasks;
 using DumpTether.Domain;
 using Microsoft.Extensions.Options;
@@ -21,6 +22,7 @@ internal sealed class WorkspaceService : IWorkspaceService
     private readonly IUserNotificationService _notificationService;
     private readonly ISessionTokenService _sessionTokenService;
     private readonly IWorkspaceRepository _workspaceRepository;
+    private readonly ISyncRepository _syncRepository;
 
     public WorkspaceService(
         IAuthRepository authRepository,
@@ -31,7 +33,8 @@ internal sealed class WorkspaceService : IWorkspaceService
         ILiveUpdatePublisher liveUpdatePublisher,
         IUserNotificationService notificationService,
         ISessionTokenService sessionTokenService,
-        IWorkspaceRepository workspaceRepository)
+        IWorkspaceRepository workspaceRepository,
+        ISyncRepository syncRepository)
     {
         _authRepository = authRepository;
         _clock = clock;
@@ -42,6 +45,7 @@ internal sealed class WorkspaceService : IWorkspaceService
         _notificationService = notificationService;
         _sessionTokenService = sessionTokenService;
         _workspaceRepository = workspaceRepository;
+        _syncRepository = syncRepository;
     }
 
     public async Task<IReadOnlyList<WorkspaceResponse>> ListAsync(CancellationToken cancellationToken)
@@ -547,7 +551,13 @@ internal sealed class WorkspaceService : IWorkspaceService
         return workspace.Id != Guid.Empty;
     }
 
-    public async Task<bool> DeleteAsync(Guid workspaceId, CancellationToken cancellationToken)
+    public Task<bool> DeleteAsync(Guid workspaceId, CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithDeletionLockAsync(
+            _currentUserSessionProvider,
+            () => DeleteCoreAsync(workspaceId, cancellationToken),
+            cancellationToken);
+
+    private async Task<bool> DeleteCoreAsync(Guid workspaceId, CancellationToken cancellationToken)
     {
         var (workspace, currentSession, _) = await RequireWorkspaceMembershipAsync(
             workspaceId,
@@ -560,6 +570,7 @@ internal sealed class WorkspaceService : IWorkspaceService
             throw new ValidationException("All tasks is a standard board and cannot be deleted.");
         }
 
+        await DesktopSyncGate.EnsureDeletionAllowedAsync(_syncRepository, workspaceId, cancellationToken);
         var recipients = (await _workspaceRepository.ListMembersAsync(
                 workspaceId,
                 cancellationToken))

@@ -97,6 +97,15 @@ internal sealed class NoOpCloudSyncClient : ICloudSyncClient
         throw CreateMissingClientException();
     }
 
+    public Task<CloudSyncTaskResponse> WriteNoteAsync(
+        CloudSyncConnection connection,
+        Guid workspaceId,
+        Guid taskItemId,
+        CloudSyncTimelineEntryRequest note,
+        DateTimeOffset? expectedUpdatedAt,
+        bool delete,
+        CancellationToken cancellationToken) => throw CreateMissingClientException();
+
     public Task<CloudSyncTaskResponse> UpdateTaskAsync(
         CloudSyncConnection connection,
         Guid workspaceId,

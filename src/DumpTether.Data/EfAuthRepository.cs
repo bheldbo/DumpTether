@@ -8,9 +8,12 @@ internal sealed class EfAuthRepository : IAuthRepository
 {
     private readonly DumpTetherDbContext _dbContext;
 
-    public EfAuthRepository(DumpTetherDbContext dbContext)
+    private readonly DumpTether.App.Tasks.IClock _clock;
+
+    public EfAuthRepository(DumpTetherDbContext dbContext, DumpTether.App.Tasks.IClock clock)
     {
         _dbContext = dbContext;
+        _clock = clock;
     }
 
     public async Task<AppUser?> GetUserByNormalizedEmailAsync(
@@ -250,7 +253,9 @@ internal sealed class EfAuthRepository : IAuthRepository
             return [];
         }
 
+        var hidden = await _dbContext.HiddenImportsAsync(userId, _clock.UtcNow, cancellationToken);
         var memberships = await _dbContext.WorkspaceMemberships
+            .Where(membership => !hidden.Contains(membership.WorkspaceId))
             .AsNoTracking()
             .Where(membership => membership.UserId == userId)
             .Join(
@@ -261,6 +266,7 @@ internal sealed class EfAuthRepository : IAuthRepository
             .ToListAsync(cancellationToken);
 
         var sharedWorkspaceIds = await _dbContext.TaskItemShares
+            .Where(share => !hidden.Contains(share.WorkspaceId))
             .AsNoTracking()
             .Where(share =>
                 share.RevokedAt == null &&

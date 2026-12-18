@@ -268,11 +268,33 @@ The first implemented cloud sync pass is intentionally narrow:
 - If both local and remote changed the same task header since the previous sync checkpoint, the mapping is marked `Conflict` and both records are left intact.
 - Failed task sync attempts are marked `SyncFailed` with a short user-visible error.
 
-The desktop catalog now imports cloud-visible boards as local SQLite cache
-containers with explicit `CloudImported` provenance, hosted access kind, and
-hosted role. It does not pretend that local cache ownership grants hosted
-ownership. Revoked cloud roots are hidden from the active desktop catalog after
-reconciliation.
+Desktop sync is limited to boards the connected user owns. SQLite uses an
+owner membership for storage, so importing a task share or a read-only board
+would grant excessive rights. Keep those boards on the web until the sidecar
+can enforce their actual permissions. Previously imported shares stay hidden.
+
+For a CloudImported board, the local API requires the matching cloud account,
+an unexpired session, a current owner membership and no recorded revocation.
+A network outage alone preserves access until expiry. A rejected identity
+check, disconnect or reconciliation that observes lost access hides the board.
+Reconciliation can reuse hidden rows after a re-grant. This is access control,
+not secure erasure of SQLite data. Locally created boards remain available
+offline. The desktop skips browser workspace snapshots and prunes revoked
+items from memory. Account changes and sync runs serialize within the sidecar.
+
+Sync excludes archived trees on either side. Each note uses its stable ID
+and a digest of its last agreed content in a TaskTimelineEntry sync mapping.
+One-sided additions, text changes, checkbox changes and explicit deletions
+can travel independently. Two edits to the same entry preserve both copies.
+A missing ID alone never implies deletion. Detail responses include deleted
+note IDs without their content. The sync PATCH checks the hosted UpdatedAt
+and EF compares that value again when saving. Older servers lack these
+guards, so desktop defers divergent writes until the server is updated.
+
+Desktop serializes linked-board deletion checks with enrollment and sync.
+Task, subtask and board deletion stay blocked locally on linked boards
+until a cross-device deletion protocol exists (#69). A missing mapped cloud
+task reports failure instead of being recreated.
 
 While a cloud account is connected, the desktop sidecar connects outbound to
 the hosted SignalR hub. Hosted events become local invalidation events and
@@ -283,10 +305,9 @@ offline.
 
 Not included in the first pass:
 
-- later edits/deletes to already-synced note/timeline entries
 - updating already-mapped local templates from later cloud template edits
 - updating already-synced entry-level field values
-- archive/delete/tombstone sync
+- archive and permanent task deletion sync
 - field-level merge UI
 
 This keeps the implementation honest while proving the core mapping path.

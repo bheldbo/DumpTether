@@ -27,6 +27,7 @@ internal sealed class TaskItemService : ITaskItemService
     private readonly ISavedViewRepository _savedViewRepository;
     private readonly ISessionTokenService _sessionTokenService;
     private readonly ISyncService _syncService;
+    private readonly ISyncRepository _syncRepository;
     private readonly ITaskItemRepository _taskItemRepository;
     private readonly ITaskTemplateRepository _taskTemplateRepository;
     private readonly IOptions<UsageOptions> _usageOptions;
@@ -42,6 +43,7 @@ internal sealed class TaskItemService : ITaskItemService
         ISavedViewRepository savedViewRepository,
         ISessionTokenService sessionTokenService,
         ISyncService syncService,
+        ISyncRepository syncRepository,
         ITaskItemRepository taskItemRepository,
         ITaskTemplateRepository taskTemplateRepository,
         IOptions<UsageOptions> usageOptions)
@@ -56,6 +58,7 @@ internal sealed class TaskItemService : ITaskItemService
         _savedViewRepository = savedViewRepository;
         _sessionTokenService = sessionTokenService;
         _syncService = syncService;
+        _syncRepository = syncRepository;
         _taskItemRepository = taskItemRepository;
         _taskTemplateRepository = taskTemplateRepository;
         _usageOptions = usageOptions;
@@ -274,7 +277,16 @@ internal sealed class TaskItemService : ITaskItemService
             .ToList();
     }
 
-    public async Task<TaskItemDetailResponse?> DeleteSubtaskAsync(
+    public Task<TaskItemDetailResponse?> DeleteSubtaskAsync(
+        Guid parentTaskItemId,
+        Guid subtaskId,
+        CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithDeletionLockAsync(
+            _currentUserSessionProvider,
+            () => DeleteSubtaskCoreAsync(parentTaskItemId, subtaskId, cancellationToken),
+            cancellationToken);
+
+    private async Task<TaskItemDetailResponse?> DeleteSubtaskCoreAsync(
         Guid parentTaskItemId,
         Guid subtaskId,
         CancellationToken cancellationToken)
@@ -290,6 +302,7 @@ internal sealed class TaskItemService : ITaskItemService
             throw new ValidationException("Only the board owner can permanently delete a subtask.");
         }
 
+        await DesktopSyncGate.EnsureDeletionAllowedAsync(_syncRepository, context.WorkspaceId, cancellationToken);
         var currentSession = await _currentUserSessionProvider.GetCurrentAsync(cancellationToken);
         var parent = await _taskItemRepository.GetByIdAsync(
             parentTaskItemId,
@@ -834,6 +847,32 @@ internal sealed class TaskItemService : ITaskItemService
             TaskTemplateService.MapDetail(copiedTemplate.Template));
     }
 
+    public async Task<TaskItemDetailResponse?> SyncNoteAsync(
+        Guid taskItemId,
+        Guid entryId,
+        SyncNoteRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var taskItem = await GetTaskItemForUpdateAsync(taskItemId, cancellationToken);
+        if (taskItem is null)
+        {
+            return null;
+        }
+
+        var entry = taskItem.TimelineEntries.SingleOrDefault(candidate =>
+            candidate.Id == entryId && candidate.Kind == TaskTimelineEntryKind.NoteAdded);
+        if (entry is null || entry.DeletedAt.HasValue || entry.UpdatedAt != request.ExpectedUpdatedAt)
+        {
+            throw new NoteConflictException();
+        }
+
+        return request.Delete
+            ? await DeleteNoteAsync(taskItem, entryId, cancellationToken)
+            : await UpdateNoteAsync(taskItem, entryId,
+                new UpdateTaskTimelineEntryRequest(request.Note, IsChecked: request.IsChecked), cancellationToken);
+    }
+
     public async Task<TaskItemDetailResponse?> UpdateTimelineEntryAsync(
         Guid taskItemId,
         Guid entryId,
@@ -849,6 +888,15 @@ internal sealed class TaskItemService : ITaskItemService
             return null;
         }
 
+        return await UpdateNoteAsync(taskItem, entryId, request, cancellationToken);
+    }
+
+    private async Task<TaskItemDetailResponse> UpdateNoteAsync(
+        TaskItem taskItem,
+        Guid entryId,
+        UpdateTaskTimelineEntryRequest request,
+        CancellationToken cancellationToken)
+    {
         if (request.Note is null && !request.IsChecked.HasValue && request.FieldValues is not { Count: > 0 })
         {
             throw new ValidationException("Note text or entry fields are required.");
@@ -901,6 +949,14 @@ internal sealed class TaskItemService : ITaskItemService
             return null;
         }
 
+        return await DeleteNoteAsync(taskItem, entryId, cancellationToken);
+    }
+
+    private async Task<TaskItemDetailResponse> DeleteNoteAsync(
+        TaskItem taskItem,
+        Guid entryId,
+        CancellationToken cancellationToken)
+    {
         taskItem.DeleteNote(entryId, _clock.UtcNow);
         await _taskItemRepository.SaveChangesAsync(cancellationToken);
         await PublishTaskEventAsync(
@@ -1098,7 +1154,15 @@ internal sealed class TaskItemService : ITaskItemService
         return new TaskItemBatchResponse(taskItems.Count);
     }
 
-    public async Task<TaskItemBatchResponse> DeleteArchivedAsync(
+    public Task<TaskItemBatchResponse> DeleteArchivedAsync(
+        DeleteTaskItemsRequest request,
+        CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithDeletionLockAsync(
+            _currentUserSessionProvider,
+            () => DeleteArchivedCoreAsync(request, cancellationToken),
+            cancellationToken);
+
+    private async Task<TaskItemBatchResponse> DeleteArchivedCoreAsync(
         DeleteTaskItemsRequest request,
         CancellationToken cancellationToken)
     {
@@ -1112,6 +1176,7 @@ internal sealed class TaskItemService : ITaskItemService
             throw new ValidationException("Only the board owner can permanently delete archived tasks.");
         }
 
+        await DesktopSyncGate.EnsureDeletionAllowedAsync(_syncRepository, context.WorkspaceId, cancellationToken);
         var explicitlySelectedTaskItems = await _taskItemRepository.ListByIdsAsync(
             context.WorkspaceId,
             taskIds,
@@ -2627,7 +2692,11 @@ internal sealed class TaskItemService : ITaskItemService
             subtaskPreviews ?? [],
             progress.Checked,
             progress.Total,
-            taskItem.Description);
+            taskItem.Description,
+            DeletedNoteIds: taskItem.TimelineEntries
+                .Where(entry => entry.Kind == TaskTimelineEntryKind.NoteAdded && entry.DeletedAt.HasValue)
+                .Select(entry => entry.Id)
+                .ToArray());
     }
 
     private static (int Checked, int Total) GetChecklistProgress(

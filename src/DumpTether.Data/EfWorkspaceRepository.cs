@@ -8,9 +8,12 @@ internal sealed class EfWorkspaceRepository : IWorkspaceRepository
 {
     private readonly DumpTetherDbContext _dbContext;
 
-    public EfWorkspaceRepository(DumpTetherDbContext dbContext)
+    private readonly DumpTether.App.Tasks.IClock _clock;
+
+    public EfWorkspaceRepository(DumpTetherDbContext dbContext, DumpTether.App.Tasks.IClock clock)
     {
         _dbContext = dbContext;
+        _clock = clock;
     }
 
     public async Task<IReadOnlyList<Workspace>> ListAsync(CancellationToken cancellationToken)
@@ -34,7 +37,9 @@ internal sealed class EfWorkspaceRepository : IWorkspaceRepository
             return [];
         }
 
+        var hidden = await _dbContext.HiddenImportsAsync(userId, _clock.UtcNow, cancellationToken);
         var memberWorkspaces = await _dbContext.WorkspaceMemberships
+            .Where(membership => !hidden.Contains(membership.WorkspaceId))
             .AsNoTracking()
             .Where(membership => membership.UserId == userId)
             .Join(
@@ -45,6 +50,7 @@ internal sealed class EfWorkspaceRepository : IWorkspaceRepository
             .ToListAsync(cancellationToken);
 
         var sharedWorkspaces = await _dbContext.TaskItemShares
+            .Where(share => !hidden.Contains(share.WorkspaceId))
             .AsNoTracking()
             .Where(share =>
                 share.RevokedAt == null &&
@@ -78,6 +84,12 @@ internal sealed class EfWorkspaceRepository : IWorkspaceRepository
         bool trackChanges,
         CancellationToken cancellationToken)
     {
+        var hidden = await _dbContext.HiddenImportsAsync(userId, _clock.UtcNow, cancellationToken);
+        if (hidden.Contains(workspaceId))
+        {
+            return null;
+        }
+
         var query = _dbContext.WorkspaceMemberships
             .Where(membership =>
                 membership.WorkspaceId == workspaceId &&

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using DumpTether.App.Auth;
@@ -9,11 +8,9 @@ using DumpTether.Domain;
 
 namespace DumpTether.App.Sync;
 
-internal sealed class SyncService : ISyncService
+internal sealed partial class SyncService : ISyncService
 {
     private const string DefaultLocalDesktopDeviceId = "local-desktop";
-    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> WorkspaceSyncLocks = new();
-
     private readonly IAuthRepository _authRepository;
     private readonly ICloudSessionProtector _cloudSessionProtector;
     private readonly ICloudSyncClient _cloudSyncClient;
@@ -93,7 +90,12 @@ internal sealed class SyncService : ISyncService
         return account is null ? null : MapCloudAccount(account, _clock.UtcNow);
     }
 
-    public async Task<CloudSyncAccountResponse> ConnectCloudAccountAsync(
+    public Task<CloudSyncAccountResponse> ConnectCloudAccountAsync(
+        ConnectCloudAccountRequest request,
+        CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithProfileLockAsync(() => ConnectCloudAccountLockedAsync(request, cancellationToken), cancellationToken);
+
+    private async Task<CloudSyncAccountResponse> ConnectCloudAccountLockedAsync(
         ConnectCloudAccountRequest request,
         CancellationToken cancellationToken)
     {
@@ -116,6 +118,17 @@ internal sealed class SyncService : ISyncService
         }
 
         var normalizedCloudApiBaseUrl = CloudSyncAccount.NormalizeCloudApiBaseUrl(request.CloudApiBaseUrl);
+        var account = await _syncRepository.GetCloudAccountForUserAsync(
+            currentSession.UserId,
+            trackChanges: true,
+            cancellationToken);
+        if (account is not null && account.CloudApiBaseUrl != normalizedCloudApiBaseUrl &&
+            (await _syncRepository.ListRootsForReconciliationAsync(currentSession.UserId, cancellationToken))
+                .Any(root => root.RemoteWorkspaceId.HasValue))
+        {
+            throw new ValidationException("This desktop profile has boards linked to another cloud server.");
+        }
+
         var login = await _cloudSyncClient.LoginAsync(
             normalizedCloudApiBaseUrl,
             new CloudSyncLoginRequest(
@@ -125,10 +138,6 @@ internal sealed class SyncService : ISyncService
             cancellationToken);
         var now = _clock.UtcNow;
         var protectedToken = _cloudSessionProtector.Protect(login.SessionToken);
-        var account = await _syncRepository.GetCloudAccountForUserAsync(
-            currentSession.UserId,
-            trackChanges: true,
-            cancellationToken);
 
         if (account is null)
         {
@@ -155,7 +164,7 @@ internal sealed class SyncService : ISyncService
                 now);
         }
 
-        await _syncRepository.SaveChangesAsync(cancellationToken);
+        // Publish the new session and its reconciled permissions together.
         await ReconcileCloudWorkspacesCoreAsync(
             currentSession.UserId,
             new CloudSyncConnection(normalizedCloudApiBaseUrl, login.SessionToken),
@@ -166,7 +175,11 @@ internal sealed class SyncService : ISyncService
         return MapCloudAccount(account, now);
     }
 
-    public async Task<ReconcileCloudWorkspacesResponse> ReconcileCloudWorkspacesAsync(
+    public Task<ReconcileCloudWorkspacesResponse> ReconcileCloudWorkspacesAsync(
+        CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithProfileLockAsync(() => ReconcileCloudWorkspacesLockedAsync(cancellationToken), cancellationToken);
+
+    private async Task<ReconcileCloudWorkspacesResponse> ReconcileCloudWorkspacesLockedAsync(
         CancellationToken cancellationToken)
     {
         var currentSession = await RequireCurrentSessionAsync(cancellationToken);
@@ -179,9 +192,7 @@ internal sealed class SyncService : ISyncService
             new SyncWorkspaceWithCloudRequest(),
             currentSession.UserId,
             cancellationToken);
-        var cloudUser = await _cloudSyncClient.GetCurrentUserAsync(
-            preparedConnection.Connection,
-            cancellationToken);
+        var cloudUser = await VerifyCloudSessionAsync(preparedConnection, cancellationToken);
         var now = _clock.UtcNow;
         preparedConnection.Account?.MarkVerified(
             cloudUser.Id,
@@ -197,7 +208,11 @@ internal sealed class SyncService : ISyncService
             cancellationToken);
     }
 
-    public async Task<DisconnectCloudAccountResponse> DisconnectCloudAccountAsync(
+    public Task<DisconnectCloudAccountResponse> DisconnectCloudAccountAsync(
+        CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithProfileLockAsync(() => DisconnectCloudAccountLockedAsync(cancellationToken), cancellationToken);
+
+    private async Task<DisconnectCloudAccountResponse> DisconnectCloudAccountLockedAsync(
         CancellationToken cancellationToken)
     {
         var currentSession = await RequireCurrentSessionAsync(cancellationToken);
@@ -268,7 +283,12 @@ internal sealed class SyncService : ISyncService
         return MapRoot(syncRoot);
     }
 
-    public async Task<SyncRootResponse> LinkWorkspaceRootAsync(
+    public Task<SyncRootResponse> LinkWorkspaceRootAsync(
+        LinkWorkspaceSyncRootRequest request,
+        CancellationToken cancellationToken) =>
+        DesktopSyncGate.WithProfileLockAsync(() => LinkWorkspaceRootLockedAsync(request, cancellationToken), cancellationToken);
+
+    private async Task<SyncRootResponse> LinkWorkspaceRootLockedAsync(
         LinkWorkspaceSyncRootRequest request,
         CancellationToken cancellationToken)
     {
@@ -475,22 +495,8 @@ internal sealed class SyncService : ISyncService
         SyncWorkspaceWithCloudRequest request,
         CancellationToken cancellationToken)
     {
-        var workspaceSyncLock = WorkspaceSyncLocks.GetOrAdd(
-            workspaceId,
-            static _ => new SemaphoreSlim(1, 1));
-
-        await workspaceSyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            return await SyncWorkspaceWithCloudCoreAsync(
-                workspaceId,
-                request,
-                cancellationToken);
-        }
-        finally
-        {
-            workspaceSyncLock.Release();
-        }
+        return await DesktopSyncGate.WithProfileLockAsync(
+            () => SyncWorkspaceWithCloudCoreAsync(workspaceId, request, cancellationToken), cancellationToken);
     }
 
     private async Task<SyncWorkspaceWithCloudResponse> SyncWorkspaceWithCloudCoreAsync(
@@ -519,7 +525,7 @@ internal sealed class SyncService : ISyncService
             currentSession.UserId,
             cancellationToken);
         var connection = preparedConnection.Connection;
-        var cloudUser = await _cloudSyncClient.GetCurrentUserAsync(connection, cancellationToken);
+        var cloudUser = await VerifyCloudSessionAsync(preparedConnection, cancellationToken);
         var now = _clock.UtcNow;
         preparedConnection.Account?.MarkVerified(
             cloudUser.Id,
@@ -530,12 +536,19 @@ internal sealed class SyncService : ISyncService
             workspaceId,
             DefaultLocalDesktopDeviceId,
             cancellationToken);
+        if (root.CloudUserId.HasValue && root.CloudUserId != cloudUser.Id ||
+            root.Origin == SyncRootOrigin.CloudImported && preparedConnection.Account is null)
+        {
+            throw new ValidationException("This board requires its linked cloud account.");
+        }
+
         var workspaceSyncCheckpoint = root.LastSyncedAt ?? root.CreatedAt;
         var remoteWorkspace = await ResolveRemoteWorkspaceAsync(
             connection,
             localWorkspace,
             root,
             request.RemoteWorkspaceId,
+            preparedConnection.Account is not null,
             cancellationToken);
         root.LinkRemote(remoteWorkspace.Id, cloudUser.Id, now);
         root.UpdateRemoteAccess(
@@ -560,7 +573,9 @@ internal sealed class SyncService : ISyncService
             .Select(mapping => mapping.RemoteId!.Value)
             .ToHashSet();
 
-        var stats = new SyncWorkspaceStats();
+        var noteMappings = await _syncRepository.ListMappingsForRootAsync(
+            root.Id, SyncEntityType.TaskTimelineEntry, trackChanges: true, cancellationToken);
+        var stats = new SyncWorkspaceStats(noteMappings.ToDictionary(item => item.LocalId), request);
         var messages = new List<string>();
         remoteWorkspace = await SyncWorkspaceMetadataAsync(
             connection,
@@ -574,6 +589,11 @@ internal sealed class SyncService : ISyncService
             messages,
             cancellationToken);
         var canPushRemoteChanges = CanPushRemoteChanges(root);
+        var excludedIds = GetArchivedTreeIds(localTasks, remoteTasks.Values, mappings.Values);
+        if (excludedIds.Count > 0)
+        {
+            messages.Add("Skipped archived tasks and their subtasks. Archive sync is not implemented yet.");
+        }
 
         if (request.PushLocalChanges && canPushRemoteChanges)
         {
@@ -581,6 +601,11 @@ internal sealed class SyncService : ISyncService
                          .OrderBy(task => task.ParentTaskItemId.HasValue)
                          .ThenBy(task => task.CreatedAt))
             {
+                if (excludedIds.Contains(localTask.Id))
+                {
+                    continue;
+                }
+
                 await PushLocalTaskAsync(
                     connection,
                     remoteWorkspace.Id,
@@ -605,13 +630,25 @@ internal sealed class SyncService : ISyncService
 
         if (request.PullRemoteChanges)
         {
-            if (!request.PushLocalChanges)
+            if (!request.PushLocalChanges || !canPushRemoteChanges)
             {
                 foreach (var localTask in localTasks)
                 {
-                    if (!mappings.TryGetValue(localTask.Id, out var mapping) ||
-                        mapping.RemoteId is not Guid remoteTaskId ||
-                        !remoteTasks.TryGetValue(remoteTaskId, out var remoteTask))
+                    if (excludedIds.Contains(localTask.Id) ||
+                        !mappings.TryGetValue(localTask.Id, out var mapping) ||
+                        mapping.RemoteId is not Guid remoteTaskId)
+                    {
+                        continue;
+                    }
+
+                    if (!remoteTasks.TryGetValue(remoteTaskId, out var remoteTask))
+                    {
+                        mapping.MarkSyncFailed("Mapped cloud task was not found.", _clock.UtcNow);
+                        stats.Failed++;
+                        continue;
+                    }
+
+                    if (remoteTask.ArchivedAt.HasValue)
                     {
                         continue;
                     }
@@ -637,7 +674,7 @@ internal sealed class SyncService : ISyncService
                          .OrderBy(task => task.ParentTaskItemId.HasValue)
                          .ThenBy(task => task.CreatedAt))
             {
-                if (remoteIdsAlreadyMapped.Contains(remoteTask.Id))
+                if (excludedIds.Contains(remoteTask.Id) || remoteIdsAlreadyMapped.Contains(remoteTask.Id))
                 {
                     continue;
                 }
@@ -707,15 +744,8 @@ internal sealed class SyncService : ISyncService
         var localMemberships = await _authRepository.ListWorkspacesForUserAsync(
             localUserId,
             cancellationToken);
-        var localWorkspaceIds = localMemberships
-            .Where(membership => membership.AccessKind == WorkspaceAccessKinds.Membership)
-            .Select(membership => membership.Workspace.Id)
-            .ToArray();
-        var roots = localWorkspaceIds.Length == 0
-            ? []
-            : (await _syncRepository.ListRootsForLocalWorkspacesAsync(
-                localWorkspaceIds,
-                cancellationToken)).ToList();
+        var roots = (await _syncRepository.ListRootsForReconciliationAsync(
+            localUserId, cancellationToken)).ToList();
         var rootsByRemoteWorkspaceId = roots
             .Where(root =>
                 root.CloudUserId == cloudUser.Id &&
@@ -736,6 +766,12 @@ internal sealed class SyncService : ISyncService
                     remoteWorkspace.Role,
                     now);
                 linked++;
+                continue;
+            }
+
+            // A local owner row cannot model a hosted share or a read-only membership.
+            if (!IsOwnedBoard(remoteWorkspace))
+            {
                 continue;
             }
 
@@ -814,6 +850,21 @@ internal sealed class SyncService : ISyncService
             accessRevoked);
     }
 
+    private async Task<CloudSyncUserResponse> VerifyCloudSessionAsync(
+        PreparedCloudConnection prepared, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _cloudSyncClient.GetCurrentUserAsync(prepared.Connection, cancellationToken);
+        }
+        catch (CloudSessionRejectedException) when (prepared.Account is not null)
+        {
+            prepared.Account.Disconnect(_clock.UtcNow);
+            await _syncRepository.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
     private async Task<PreparedCloudConnection> CreateCloudConnectionAsync(
         SyncWorkspaceWithCloudRequest request,
         Guid userId,
@@ -822,17 +873,20 @@ internal sealed class SyncService : ISyncService
         var hasManualCloudApiBaseUrl = !string.IsNullOrWhiteSpace(request.CloudApiBaseUrl);
         var hasManualSessionToken = !string.IsNullOrWhiteSpace(request.CloudSessionToken);
 
-        if (hasManualCloudApiBaseUrl || hasManualSessionToken)
-        {
-            return new PreparedCloudConnection(
-                CreateManualCloudConnection(request),
-                Account: null);
-        }
-
         var account = await _syncRepository.GetCloudAccountForUserAsync(
             userId,
             trackChanges: true,
             cancellationToken);
+        if (hasManualCloudApiBaseUrl || hasManualSessionToken)
+        {
+            if (account is not null)
+            {
+                throw new ValidationException("Use the configured cloud account on this desktop profile.");
+            }
+
+            return new PreparedCloudConnection(CreateManualCloudConnection(request), Account: null);
+        }
+
         var now = _clock.UtcNow;
 
         if (account is null || account.DisconnectedAt.HasValue)
@@ -951,6 +1005,9 @@ internal sealed class SyncService : ISyncService
         return remoteWorkspace;
     }
 
+    private static bool IsOwnedBoard(CloudSyncWorkspaceResponse board) =>
+        board.AccessKind == WorkspaceAccessKinds.Membership && board.Role == WorkspaceMembershipRole.Owner;
+
     private static bool CanPushRemoteChanges(SyncRoot root)
     {
         return root.RemoteAccessKind != WorkspaceAccessKinds.TaskShare &&
@@ -962,6 +1019,7 @@ internal sealed class SyncService : ISyncService
         Workspace localWorkspace,
         SyncRoot root,
         Guid? requestedRemoteWorkspaceId,
+        bool preparedAccountVerified,
         CancellationToken cancellationToken)
     {
         var remoteWorkspaces = await _cloudSyncClient.ListWorkspacesAsync(
@@ -974,12 +1032,22 @@ internal sealed class SyncService : ISyncService
             var existingRemoteWorkspace = remoteWorkspaces
                 .FirstOrDefault(workspace => workspace.Id == remoteWorkspaceId.Value);
 
-            return existingRemoteWorkspace ??
-                throw new ValidationException("Selected cloud board was not found for this cloud user.");
+            if (existingRemoteWorkspace is null || !IsOwnedBoard(existingRemoteWorkspace))
+            {
+                if (root.RemoteWorkspaceId == remoteWorkspaceId && preparedAccountVerified)
+                {
+                    root.MarkAccessRevoked(_clock.UtcNow);
+                    await _syncRepository.SaveChangesAsync(cancellationToken);
+                }
+
+                throw new ValidationException("Desktop sync requires ownership of the cloud board.");
+            }
+
+            return existingRemoteWorkspace;
         }
 
         var matchingRemoteWorkspace = remoteWorkspaces.FirstOrDefault(workspace =>
-            string.Equals(
+            IsOwnedBoard(workspace) && string.Equals(
                 workspace.Name,
                 localWorkspace.Name,
                 StringComparison.OrdinalIgnoreCase));
@@ -1027,6 +1095,42 @@ internal sealed class SyncService : ISyncService
             cancellationToken);
     }
 
+    private static HashSet<Guid> GetArchivedTreeIds(
+        IReadOnlyList<TaskItem> localTasks,
+        IReadOnlyCollection<CloudSyncTaskResponse> remoteTasks,
+        IReadOnlyCollection<SyncMapping> mappings)
+    {
+        // New tasks preserve IDs, but existing mappings may link different IDs.
+        var ids = localTasks.Where(task => task.ArchivedAt.HasValue).Select(task => task.Id)
+            .Concat(remoteTasks.Where(task => task.ArchivedAt.HasValue).Select(task => task.Id))
+            .ToHashSet();
+        if (ids.Count == 0)
+        {
+            return ids;
+        }
+
+        IncludeMappedCounterparts();
+        // Subtasks inherit their parent's archive state even when only one side archived it.
+        ids.UnionWith(localTasks.Where(task => task.ParentTaskItemId is Guid id && ids.Contains(id))
+            .Select(task => task.Id));
+        ids.UnionWith(remoteTasks.Where(task => task.ParentTaskItemId is Guid id && ids.Contains(id))
+            .Select(task => task.Id));
+        IncludeMappedCounterparts();
+        return ids;
+
+        void IncludeMappedCounterparts()
+        {
+            foreach (var mapping in mappings)
+            {
+                if (mapping.RemoteId is Guid remoteId && (ids.Contains(mapping.LocalId) || ids.Contains(remoteId)))
+                {
+                    ids.Add(mapping.LocalId);
+                    ids.Add(remoteId);
+                }
+            }
+        }
+    }
+
     private async Task PushLocalTaskAsync(
         CloudSyncConnection connection,
         Guid remoteWorkspaceId,
@@ -1039,12 +1143,6 @@ internal sealed class SyncService : ISyncService
         CancellationToken cancellationToken)
     {
         var mapping = await EnsureMappingForLocalTaskAsync(root, localTask, mappings, cancellationToken);
-
-        if (localTask.ArchivedAt.HasValue)
-        {
-            messages.Add($"Skipped archived local task \"{localTask.Title}\". Archive sync is not implemented yet.");
-            return;
-        }
 
         try
         {
@@ -1070,7 +1168,8 @@ internal sealed class SyncService : ISyncService
 
                     remoteParentTaskItemId = parentMapping.RemoteId.Value;
                 }
-                var createdRemoteTask = await _cloudSyncClient.CreateTaskAsync(
+                var createdRemoteTask = remoteTasks.GetValueOrDefault(localTask.Id) ??
+                    await _cloudSyncClient.CreateTaskAsync(
                     connection,
                     remoteWorkspaceId,
                     new CloudSyncCreateTaskRequest(
@@ -1092,6 +1191,21 @@ internal sealed class SyncService : ISyncService
                     CreateRemoteVersion(createdRemoteTask),
                     _clock.UtcNow);
                 remoteTasks[createdRemoteTask.Id] = createdRemoteTask;
+                // A lost response can leave the task on both devices without a checkpoint.
+                // Compare the returned copy before treating any of its notes as agreed.
+                if (createdRemoteTask.ParentTaskItemId != remoteParentTaskItemId ||
+                    TaskPayloadDiffers(localTask, createdRemoteTask, remoteTemplate.RemoteTemplateId, remoteFieldValues))
+                {
+                    mapping.MarkConflict(_clock.UtcNow);
+                    stats.Conflicts++;
+                    messages.Add($"The existing cloud copy of \"{localTask.Title}\" differs.");
+                    return;
+                }
+                if (!await MergeNotesAsync(connection, root, localTask, createdRemoteTask, remoteTemplate,
+                        mapping, stats, messages, cancellationToken))
+                {
+                    return;
+                }
                 stats.Pushed++;
                 return;
             }
@@ -1112,6 +1226,12 @@ internal sealed class SyncService : ISyncService
                 localTask,
                 messages,
                 cancellationToken);
+            if (!await MergeNotesAsync(connection, root, localTask, remoteTask, templateProjection,
+                    mapping, stats, messages, cancellationToken))
+            {
+                return;
+            }
+
             var remoteFieldPayload = CloudSyncTemplatePayloadMapper.BuildRemoteFieldValuePayload(
                 localTask,
                 templateProjection.LocalToRemoteFieldIds);
@@ -1176,6 +1296,12 @@ internal sealed class SyncService : ISyncService
                 CreateRemoteVersion(remoteTask),
                 _clock.UtcNow);
         }
+        catch (NoteConflictException)
+        {
+            mapping.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add("A note changed during sync. Both copies were kept.");
+        }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException)
         {
             mapping.MarkSyncFailed(exception.Message, _clock.UtcNow);
@@ -1193,12 +1319,6 @@ internal sealed class SyncService : ISyncService
         List<string> messages,
         CancellationToken cancellationToken)
     {
-        if (remoteTask.ArchivedAt.HasValue)
-        {
-            messages.Add($"Skipped archived cloud task \"{remoteTask.Title}\". Archive sync is not implemented yet.");
-            return;
-        }
-
         try
         {
             var trackedLocalTask = await GetTrackedLocalTaskForSyncAsync(localTask, cancellationToken);
@@ -1206,12 +1326,19 @@ internal sealed class SyncService : ISyncService
             var localChanged = !lastSyncedAt.HasValue || trackedLocalTask.LastTouchedAt > lastSyncedAt.Value;
             var remoteChanged = !lastSyncedAt.HasValue || remoteTask.LastTouchedAt > lastSyncedAt.Value;
 
-            if (!remoteChanged)
+            var templateProjection = await ResolveMappedRemoteTaskTemplateProjectionAsync(
+                connection, trackedLocalTask, remoteTask, cancellationToken);
+            if (!await MergeNotesAsync(connection, root, trackedLocalTask, remoteTask, templateProjection,
+                    mapping, stats, messages, cancellationToken) || !remoteChanged)
             {
                 return;
             }
 
-            if (localChanged)
+            var fields = CloudSyncTemplatePayloadMapper.BuildRemoteFieldValuePayload(
+                trackedLocalTask, templateProjection.LocalToRemoteFieldIds);
+            if (localChanged && (TaskPayloadDiffers(trackedLocalTask, remoteTask,
+                    templateProjection.RemoteTemplateId, fields) ||
+                trackedLocalTask.FieldValues.Count != (remoteTask.FieldValues?.Count ?? 0)))
             {
                 mapping.MarkConflict(_clock.UtcNow);
                 stats.Conflicts++;
@@ -1219,11 +1346,6 @@ internal sealed class SyncService : ISyncService
                 return;
             }
 
-            var templateProjection = await ResolveMappedRemoteTaskTemplateProjectionAsync(
-                connection,
-                trackedLocalTask,
-                remoteTask,
-                cancellationToken);
             var changed = ApplyRemoteHeaderToLocal(trackedLocalTask, remoteTask, _clock.UtcNow);
             changed |= ApplyRemoteFieldValuesToMappedLocal(
                 trackedLocalTask,
@@ -1240,6 +1362,12 @@ internal sealed class SyncService : ISyncService
                 remoteTask.Id,
                 CreateRemoteVersion(remoteTask),
                 _clock.UtcNow);
+        }
+        catch (NoteConflictException)
+        {
+            mapping.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add("A note changed during sync. Both copies were kept.");
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException)
         {
@@ -1259,12 +1387,6 @@ internal sealed class SyncService : ISyncService
         List<string> messages,
         CancellationToken cancellationToken)
     {
-        if (remoteTask.ArchivedAt.HasValue)
-        {
-            messages.Add($"Skipped archived cloud task \"{remoteTask.Title}\". Archive sync is not implemented yet.");
-            return;
-        }
-
         var localTemplate = await EnsureLocalTaskTemplateAsync(
             connection,
             root,
@@ -1278,15 +1400,24 @@ internal sealed class SyncService : ISyncService
             projectId: null,
             trackChanges: true,
             cancellationToken);
-        var localTask = existingLocalTask ??
-            TaskItem.Create(
+        if (existingLocalTask is not null)
+        {
+            // A pull-only retry cannot establish which side created the matching ID.
+            var pending = await EnsureMappingForLocalTaskAsync(root, existingLocalTask, mappings, cancellationToken);
+            pending.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add($"Existing local copy of \"{remoteTask.Title}\" needs a two-way sync.");
+            return;
+        }
+
+        var localTask = TaskItem.Create(
                 remoteTask.Id,
                 localWorkspaceId,
                 projectId: null,
                 remoteTask.Title,
                 _clock.UtcNow,
                 localTemplate.LocalTemplateId);
-        if (existingLocalTask is null && remoteTask.ParentTaskItemId.HasValue)
+        if (remoteTask.ParentTaskItemId.HasValue)
         {
             var localParentId = mappings.Values
                 .Where(mapping => mapping.RemoteId == remoteTask.ParentTaskItemId)
@@ -1317,10 +1448,7 @@ internal sealed class SyncService : ISyncService
             localTemplate,
             remoteTask);
 
-        if (existingLocalTask is null)
-        {
-            await _taskItemRepository.AddAsync(localTask, cancellationToken);
-        }
+        await _taskItemRepository.AddAsync(localTask, cancellationToken);
 
         var mapping = mappings.TryGetValue(localTask.Id, out var existingMapping)
             ? existingMapping
@@ -1339,12 +1467,9 @@ internal sealed class SyncService : ISyncService
         }
 
         mappings[localTask.Id] = mapping;
-        if (existingLocalTask is null)
-        {
-            // A following cloud subtask resolves its parent through the repository.
-            // Persist each newly imported root before the next hierarchy item is pulled.
-            await _taskItemRepository.SaveChangesAsync(cancellationToken);
-        }
+        await RecordInitialNotesAsync(root, remoteTask, stats, cancellationToken);
+        // A following cloud subtask resolves its parent through the repository.
+        await _taskItemRepository.SaveChangesAsync(cancellationToken);
 
         stats.Pulled++;
     }
@@ -2048,8 +2173,12 @@ internal sealed class SyncService : ISyncService
             mapping.LastError);
     }
 
-    private sealed class SyncWorkspaceStats
+    private sealed class SyncWorkspaceStats(
+        Dictionary<Guid, SyncMapping> notes, SyncWorkspaceWithCloudRequest request)
     {
+        public Dictionary<Guid, SyncMapping> Notes { get; } = notes;
+        public SyncWorkspaceWithCloudRequest Request { get; } = request;
+
         public int Pushed { get; set; }
 
         public int Pulled { get; set; }

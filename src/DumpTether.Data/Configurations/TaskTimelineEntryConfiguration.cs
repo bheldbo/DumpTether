@@ -44,6 +44,7 @@ internal sealed class TaskTimelineEntryConfiguration : IEntityTypeConfiguration<
 
         builder.Property(taskTimelineEntry => taskTimelineEntry.UpdatedAt)
             .HasColumnName("updated_at")
+            .IsConcurrencyToken()
             .IsRequired();
 
         builder.Property(taskTimelineEntry => taskTimelineEntry.DeletedAt)

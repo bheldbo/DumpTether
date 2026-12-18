@@ -113,6 +113,11 @@ public sealed class SyncRoot
     {
         RemoteAccessKind = DomainGuards.NotBlank(accessKind, nameof(accessKind));
         RemoteRole = role;
+        if (Status == SyncRootStatus.AccessRevoked)
+        {
+            Status = SyncRootStatus.Linked;
+        }
+
         UpdatedAt = updatedAt;
     }
 

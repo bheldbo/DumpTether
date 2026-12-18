@@ -142,7 +142,7 @@ function resolveRuntime(requestedRuntime) {
 function run(command, args) {
   const result = spawnSync(command, args, {
     cwd: repoRoot,
-    shell: platform() === 'win32',
+    windowsHide: true,
     stdio: 'inherit',
   });
 

@@ -196,9 +196,15 @@ internal sealed class DevelopmentWorkspaceProvider : IDevelopmentWorkspaceProvid
     {
         if (currentUserId.HasValue)
         {
+            var hidden = await _dbContext.HiddenImportsAsync(currentUserId.Value, _clock.UtcNow, cancellationToken);
             if (_currentWorkspaceSelection.WorkspaceId.HasValue)
             {
                 var selectedWorkspaceId = _currentWorkspaceSelection.WorkspaceId.Value;
+                if (hidden.Contains(selectedWorkspaceId))
+                {
+                    throw new UnauthorizedAccessException("Cloud board access is unavailable.");
+                }
+
                 var selectedWorkspace = await _dbContext.WorkspaceMemberships
                     .Where(membership =>
                         membership.UserId == currentUserId.Value &&
@@ -245,6 +251,7 @@ internal sealed class DevelopmentWorkspaceProvider : IDevelopmentWorkspaceProvid
             }
 
             var userWorkspaces = await _dbContext.WorkspaceMemberships
+                .Where(membership => !hidden.Contains(membership.WorkspaceId))
                 .Where(membership => membership.UserId == currentUserId.Value)
                 .Join(
                     _dbContext.Workspaces,
@@ -266,6 +273,7 @@ internal sealed class DevelopmentWorkspaceProvider : IDevelopmentWorkspaceProvid
             }
 
             var sharedWorkspace = await _dbContext.TaskItemShares
+                .Where(share => !hidden.Contains(share.WorkspaceId))
                 .Where(share =>
                     (share.SharedWithUserId == currentUserId.Value ||
                         share.NormalizedEmail == currentNormalizedEmail) &&

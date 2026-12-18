@@ -6,6 +6,17 @@ Use it when a cleanup is real but not worth derailing the current task.
 
 ## Candidates
 
+### Desktop release checks after the 0.1.3 preview
+
+- Extend `SyncService.Notes.cs` to reconcile legacy entry field edits
+  (#126). Current sync preserves both copies when those fields diverge.
+- Exercise role loss, reconnect and profile switching against packaged
+  Windows and Linux sidecars (#109). Check legacy local boards previously
+  linked to shared sources before broadening offline access. Imported boards
+  and locally enrolled boards have different provenance.
+- Verify archived cleanup retries across two clients (#69). The current
+  sync guard skips archived trees and leaves deletion propagation pending.
+
 ### Repository-wide formatter baseline
 
 - Status: noted

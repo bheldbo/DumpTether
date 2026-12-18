@@ -95,6 +95,8 @@ jobs:
 
       - name: Generate client deployment target
         working-directory: apps/desktop
+        env:
+          DUMPTETHER_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           echo "Building deployment target: ${DUMPTETHER_DEPLOYMENT_TARGET}"
           npm run configure:client
@@ -102,6 +104,31 @@ jobs:
       - name: Build desktop bundle
         working-directory: apps/desktop
         run: npm run ${{ matrix.npm_script }}
+
+      - name: Verify the Windows installer sidecar
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          $installer = Get-Item src-tauri/target/release/bundle/nsis/*.exe
+          $dest = Join-Path $env:RUNNER_TEMP desktop-smoke
+          7z x $installer.FullName "-o$dest" -y
+          if ($LASTEXITCODE -ne 0) { throw "Installer extraction failed" }
+          $api = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter dumptether-api.exe)
+          if ($api.Count -ne 1) { throw "Expected one API executable in installer" }
+          node scripts/smoke-sidecar.mjs $api[0].FullName
+
+      - name: Verify the Linux package sidecar
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/desktop-smoke"
+          dpkg-deb -x src-tauri/target/release/bundle/deb/*.deb "$dest"
+          mapfile -t binaries < <(find "$dest" -type f -name dumptether-api)
+          test "${#binaries[@]}" -eq 1
+          node scripts/smoke-sidecar.mjs "${binaries[0]}"
 
       - name: Upload desktop artifact
         uses: actions/upload-artifact@v4
