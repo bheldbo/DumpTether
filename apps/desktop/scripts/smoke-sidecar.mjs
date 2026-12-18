@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const binary = process.platform === 'win32' ? 'dumptether-api.exe' : 'dumptether-api';
-const executable = fileURLToPath(new URL('../src-tauri/target/release/' + binary, import.meta.url));
+const executable = process.argv[2] ?? fileURLToPath(new URL('../src-tauri/target/release/' + binary, import.meta.url));
 const profile = await mkdtemp(join(tmpdir(), 'dumptether-preview-'));
 try {
   const task = await run(async (request) => {
