@@ -49,7 +49,8 @@ public interface IAuthService
         string email,
         string actor,
         string reason,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        Guid? expectedUserId = null);
 
     Task<AccountDeletionStatusResponse?> GetAccountDeletionStatusAsync(
         CancellationToken cancellationToken);

@@ -10,6 +10,8 @@ public enum AuthSignupMode
 
 public sealed class AuthOptions
 {
+    public bool TrustProxyCountry { get; set; }
+
     public bool RequireAuthentication { get; set; } = true;
 
     public bool AllowGuestSessions { get; set; } = true;

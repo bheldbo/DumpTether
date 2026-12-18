@@ -12,7 +12,12 @@ public sealed record AdministrationUserSummary(
     DateTimeOffset? LastLoginAt,
     int ActiveSessionCount,
     int OwnedBoardCount,
-    int MembershipCount);
+    int MembershipCount,
+    bool HasPassword,
+    DateTimeOffset? LastSeenAt,
+    string? LastDevice,
+    string? LastSessionType,
+    string? LastCountry);
 
 public sealed record AdministrationSessionSummary(
     Guid Id,

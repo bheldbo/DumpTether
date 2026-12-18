@@ -42,6 +42,9 @@
   align-items: start;
   align-content: start;
 }
+@media (max-width: 620px) {
+  .task-board[data-focus-mode="false"] .task-grid { margin-top: 5px; }
+}
 
 .task-grid .task-card[data-expanded="false"] {
   box-shadow: 3px 4px 0 #19233729, 0 7px 12px #1923370d;
@@ -59,15 +62,18 @@
   content: '';
   position: absolute;
   pointer-events: none;
-  top: -8px;
+  top: -10px;
   left: calc(50% - 9px);
-  width: 14px;
-  height: 10px;
-  border: 2px solid var(--dt-ink);
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 30% 25%, #ffffffa8 10%, transparent 18%), var(--pin-color, var(--dt-red));
-  box-shadow: 1px 3px 0 #1923374d;
-  transform: rotate(18deg);
+  width: 18px;
+  height: 21px;
+  background:
+    radial-gradient(ellipse 2.5px 1.6px at 7px 5px, #ffffffa8 52%, transparent 94%),
+    radial-gradient(ellipse 8px 6px at 50% 6px, var(--pin-color, var(--dt-red)) 66%, var(--dt-ink) 73% 93%, transparent),
+    linear-gradient(90deg, var(--dt-ink) 1px, #bdc9d6 1px 2px, var(--dt-ink) 2px) center bottom / 4px 11px no-repeat;
+  border-radius: 0 0 50% 50%;
+  filter: drop-shadow(1px 2px 0 #19233740);
+  transform-origin: 50% 85%;
+  transform: rotate(var(--pin-angle, 18deg));
 }
 
 .task-card-button .note-count {

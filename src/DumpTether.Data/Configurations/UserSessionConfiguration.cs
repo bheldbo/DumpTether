@@ -46,6 +46,10 @@ internal sealed class UserSessionConfiguration : IEntityTypeConfiguration<UserSe
             .HasMaxLength(40)
             .IsRequired();
 
+        builder.Property(session => session.SignInCountry)
+            .HasColumnName("sign_in_country")
+            .HasMaxLength(2);
+
         builder.Property(session => session.UserAgent)
             .HasColumnName("user_agent")
             .HasMaxLength(512);

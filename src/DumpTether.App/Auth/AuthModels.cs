@@ -22,7 +22,8 @@ public sealed record LoginUserRequest(
 
 public sealed record AuthRequestMetadata(
     string? UserAgent = null,
-    string? IpAddress = null);
+    string? IpAddress = null,
+    string? SignInCountry = null);
 
 public sealed record AuthUserResponse(
     Guid Id,

@@ -631,6 +631,7 @@ export interface UpdateTaskItemRequest {
   category?: string | null;
   color?: string | null;
   followUpAt?: string | null;
+  clearFollowUp?: boolean;
   fieldValues?: FieldValueMap;
   projectId?: string | null;
 }

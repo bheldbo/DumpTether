@@ -45,6 +45,7 @@ public partial class MainWindow : Window
             connection = Connection.Load();
             Target.Text = $"{connection.User}@{connection.Host}    /    SSH";
             Preview.Text = $"Host   {connection.User}@{connection.Host}\nKey    ~/.ssh/{connection.IdentityFile}\n\n{Connection.Command}";
+            if (connection.EnableActions) Preview.Text += $"\n\nConfirmed account actions only\n{Connection.ActionCommand}\nAccount ID, email, selected action and reason travel over SSH standard input.";
             Reset("Ready to connect. Review the SSH request before connecting.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
@@ -59,10 +60,13 @@ public partial class MainWindow : Window
     private void Reset(string message)
     {
         expiry.Stop();
+        if (active != null && !Tabs.IsEnabled && message.Length > 0)
+            message = "Action outcome unknown. Check the audit log before retrying.";
         active?.Cancel();
         active = null;
         snapshot = null;
         Services.ItemsSource = Users.ItemsSource = null;
+        ClearDetails();
         Search.Clear();
         Search.IsEnabled = false;
         Clear.IsEnabled = false;
@@ -72,6 +76,7 @@ public partial class MainWindow : Window
         Machine.Children.Clear();
         Count.Text = ContainerStatus.Text = Readiness.Text = "";
         Status.Text = message;
+        Tabs.IsEnabled = true;
         Tabs.SelectedIndex = 0;
     }
 
@@ -151,6 +156,83 @@ public partial class MainWindow : Window
         Services.ItemsSource = report.Services;
         Search.IsEnabled = s != null;
         Filter(null, null);
+    }
+
+    private void ClearDetails()
+    {
+        Details.Visibility = Visibility.Collapsed;
+        AccountTitle.Text = LoginTime.Text = Device.Text = Country.Text = Eligibility.Text = "";
+        Reason.Clear();
+    }
+
+    private void SelectAccount(object sender, SelectionChangedEventArgs e)
+    {
+        ClearDetails();
+        if (Users.SelectedItem is not Account row) return;
+        Details.Visibility = Visibility.Visible;
+        AccountTitle.Text = row.Email;
+        LoginTime.Text = row.LastLogin;
+        Device.Text = row.Device;
+        Country.Text = row.Country;
+        var enabled = connection?.EnableActions == true && row.Id.HasValue && row.Id != Guid.Empty;
+        Actions.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        Eligibility.Text = enabled
+            ? (CanReset(row) ? "A reset link goes only to the confirmed email." :
+                "Reset requires an active, confirmed password account.") + " Enter an audit reason below. Do not include passwords."
+            : "Read-only access. Account actions require an updated server and EnableActions in your connection settings.";
+        UpdateActions();
+    }
+
+    private static bool CanReset(Account row) => row.IsActive && row.Confirmed && row.HasPassword == true;
+    private void ReasonChanged(object sender, TextChangedEventArgs e) => UpdateActions();
+
+    private void UpdateActions()
+    {
+        if (Users?.SelectedItem is not Account row) return;
+        var ready = active == null && !string.IsNullOrWhiteSpace(Reason.Text);
+        SendReset.IsEnabled = ready && CanReset(row);
+        Revoke.IsEnabled = ready && row.ActiveSessionCount > 0;
+    }
+
+    private async void SendLink(object sender, RoutedEventArgs e) => await ApplyAction(true);
+    private async void RevokeAll(object sender, RoutedEventArgs e) => await ApplyAction(false);
+
+    private async Task ApplyAction(bool reset)
+    {
+        if (active != null || connection?.EnableActions != true ||
+            Users.SelectedItem is not Account row || snapshot == null) return;
+        var reason = Reason.Text.Trim();
+        if (reason.Length == 0 || (reset ? !CanReset(row) : row.ActiveSessionCount == 0)) return;
+        var question = reset ? "Email a password reset link to this account?" :
+            "Revoke every active session for this account? The user will need to sign in again.";
+        if (MessageBox.Show(this, $"{question}\n\n{row.Email}\n{connection.Host}\n\nAudit reason\n{reason}",
+                "Confirm account action", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            != MessageBoxResult.Yes || snapshot == null || !ReferenceEquals(Users.SelectedItem, row) || active != null) return;
+
+        using var request = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        active = request;
+        Refresh.IsEnabled = Tabs.IsEnabled = false;
+        Status.Text = "Waiting for the server to confirm the action…";
+        try
+        {
+            var result = await connection.Apply(row, reset ? "send-password-reset" : "revoke-sessions",
+                reason, request.Token);
+            if (active != request) return;
+            var message = result switch {
+                { Ok: true, Code: "reset-sent" } => "The email provider accepted the reset request. Check the recipient's inbox.",
+                { Ok: true, Code: "sessions-revoked" } => $"Revoked {result.RevokedCount} sessions. Refresh to see updated activity.",
+                { Code: "delivery-failed" } => "Email delivery was not confirmed. Check the server mail provider before retrying.",
+                { Code: "account-unavailable" } => "Account changed or is no longer eligible. Refresh and check its status.",
+                { Code: "invalid-request" } => "Request rejected. Check the reason and refresh the report.",
+                _ => "The server could not confirm the action. Review the audit log before retrying."
+            };
+            Reset(message);
+            Tabs.SelectedIndex = 2;
+        }
+        catch (Exception)
+        {
+            if (active == request) Reset("Action outcome unknown. Check SSH permissions and the audit log before retrying.");
+        }
     }
 
     private void Filter(object? sender, TextChangedEventArgs? e)

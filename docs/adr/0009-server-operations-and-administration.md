@@ -57,7 +57,7 @@ audit evidence, and alert delivery credentials remain server-side secrets.
 
 ## Personal operator client (#72)
 
-The separate read-only Windows application uses the operator's SSH
+The separate Windows application uses the operator's SSH
 client and host-key verification. Keep the privileged tool on the VPS. Restrict
 the SSH identity to an allowlisted server wrapper that accepts specific reports
 and returns versioned JSON. Keep shell strings, Docker privileges, database
@@ -65,8 +65,18 @@ credentials and raw SQL out of the client. Do not expose a new public port.
 
 The fixed server report returns v1 JSON with resource and container health, aggregate counts and up to 500 account summaries. See [the Windows client](../../apps/operator/README.md). Label recent sessions
 as estimates. Historical trends require deliberate collection, retention and
-access decisions. Avoid caching identifiable results on the PC. Treat mutations
-as a separate, audited design decision.
+access decisions. Avoid caching identifiable results on the PC. The read-only command stays separate from the optional
+`dumptether-action` wrapper. Only an SSH identity authorized for that command
+can send a reset link or revoke sessions. The wrapper derives the actor from
+sudo, validates a bounded JSON request and supplies it to the CLI over stdin.
+The application checks the account ID and email together. A reset requires a
+confirmed active password account and uses the ordinary recovery mail flow.
+Never send a password, display a reset token or retry an uncertain result automatically.
+
+A deployment may retain a two-letter sign-in country with each session.
+Only enable this behind a proxy that overwrites the internal header from
+verified Cloudflare peers and strips it for direct connections. Never use
+country as identity evidence or for authorization.
 
 ## Consequences
 
@@ -80,6 +90,6 @@ as a separate, audited design decision.
 
 ## Non-goals
 
-- No public administration endpoint or GUI write access.
+- No public administration endpoint or generic GUI command execution.
 - No task-content inspection is granted to operators.
 - No assumption is made that one VPS can monitor its own complete failure.

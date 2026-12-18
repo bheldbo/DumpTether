@@ -593,9 +593,9 @@ internal sealed class TaskItemService : ITaskItemService
             taskItem.ChangeColor(request.Color, now);
         }
 
-        if (request.FollowUpAt.HasValue)
+        if (request.ClearFollowUp || request.FollowUpAt.HasValue)
         {
-            taskItem.SetFollowUp(request.FollowUpAt.Value, now);
+            taskItem.SetFollowUp(request.ClearFollowUp ? null : request.FollowUpAt, now);
         }
 
         ApplyFieldValues(taskItem, taskTemplate, request.FieldValues, now);

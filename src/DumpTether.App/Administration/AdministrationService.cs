@@ -83,10 +83,11 @@ internal sealed class AdministrationService : IAdministrationService
         string email,
         string actor,
         string reason,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? expectedUserId = null)
     {
         var user = await FindUserForUpdateAsync(email, cancellationToken);
-        if (user is null)
+        if (user is null || (expectedUserId.HasValue && expectedUserId != user.Id))
         {
             return null;
         }

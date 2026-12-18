@@ -64,7 +64,9 @@ def accounts():
     stats["generatedAt"] = data["stats"]["generatedAt"]
     fields = ("email", "isActive", "confirmed", "activeSessionCount", "ownedBoardCount",
               "createdAt", "lastLoginAt")
-    users = [{key: row[key] for key in fields} for row in data["users"]]
+    optional = ("id", "lastSeenAt", "lastDevice", "lastSessionType", "lastCountry", "hasPassword")
+    users = [{**{key: row[key] for key in fields}, **{key: row.get(key) for key in optional}}
+             for row in data["users"]]
     return stats, users
 
 

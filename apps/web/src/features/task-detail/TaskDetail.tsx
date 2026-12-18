@@ -133,10 +133,14 @@ export function TaskDetail({
   const [subtasksAreLoading, setSubtasksAreLoading] = useState(true);
   const [subtaskError, setSubtaskError] = useState<string | null>(null);
   const onListSubtasksRef = useRef(onListSubtasks);
-  const dirty = useRef({ description: false, notes: false });
+  const dirty = useRef({ description: false, notes: false, header: false });
+  const reportHeader = useCallback((value: boolean) => {
+    dirty.current.header = value;
+    onUnsavedChangesChange(value || dirty.current.description || dirty.current.notes);
+  }, [onUnsavedChangesChange]);
   const reportNotes = useCallback((value: boolean) => {
     dirty.current.notes = value;
-    onUnsavedChangesChange(value || dirty.current.description);
+    onUnsavedChangesChange(value || dirty.current.description || dirty.current.header);
   }, [onUnsavedChangesChange]);
   useEffect(() => () => onUnsavedChangesChange(false), [onUnsavedChangesChange]);
 
@@ -148,15 +152,17 @@ export function TaskDetail({
     onListSubtasksRef.current = onListSubtasks;
   }, [onListSubtasks]);
 
+  const subtaskRequest = useRef(0);
   const loadSubtasks = useCallback(async () => {
-    setSubtasksAreLoading(true);
+    const request = ++subtaskRequest.current;
     setSubtaskError(null);
     try {
-      setSubtasks(await onListSubtasksRef.current());
+      const items = await onListSubtasksRef.current();
+      if (request === subtaskRequest.current) setSubtasks(items);
     } catch {
-      setSubtaskError(t('subtaskCreateFailed'));
+      if (request === subtaskRequest.current) setSubtaskError(t('subtaskCreateFailed'));
     } finally {
-      setSubtasksAreLoading(false);
+      if (request === subtaskRequest.current) setSubtasksAreLoading(false);
     }
   }, [t]);
 
@@ -175,8 +181,8 @@ export function TaskDetail({
     entry.isChecked != null && pendingDeletedNoteIds.includes(entry.id));
 
   return (
-    <section className="task-detail" aria-label={taskItem.title}>
-      <header className="task-detail-header focused-header" style={getTaskCardStyle(taskItem.color)}>
+    <section className="task-detail" aria-label={taskItem.title} style={getTaskCardStyle(taskItem.color)}>
+      <header className="task-detail-header focused-header">
         <div className="task-folder-row">
           <button
             className="ink-icon header-back-target"
@@ -188,8 +194,8 @@ export function TaskDetail({
             <Icon name="back" />
           </button>
           <nav className="task-detail-breadcrumb" aria-label={t('taskPath')}>
-            <button onClick={() => void onOpenBoard()} type="button" style={{ borderTopColor: boardColor }}>
-              <Icon name="folder" /><span>{workspaceName}</span>
+            <button onClick={() => void onOpenBoard()} type="button" title={workspaceName}>
+              {workspaceName}
             </button>
             <span aria-hidden="true">›</span>
             {taskItem.parentTaskItemId && (
@@ -200,10 +206,13 @@ export function TaskDetail({
                 <span aria-hidden="true">›</span>
               </>
             )}
-            <strong aria-current="page">{taskItem.title}</strong>
+            <strong aria-current="page" style={{ borderTopColor: boardColor }} title={taskItem.title}>
+              <Icon name="folder" /><span>{taskItem.title}</span>
+            </strong>
           </nav>
         </div>
         <TaskHeaderEditor
+          onDirty={reportHeader}
           readOnly={locked}
           onUpdateTaskItem={onUpdateTaskItem}
           projects={projects}
@@ -219,7 +228,7 @@ export function TaskDetail({
               onSave={(description) => onUpdateTaskItem({ description })}
               onDirty={(value) => {
                 dirty.current.description = value;
-                onUnsavedChangesChange(value || dirty.current.notes);
+                onUnsavedChangesChange(value || dirty.current.notes || dirty.current.header);
               }}
               t={t}
             />
@@ -314,6 +323,8 @@ export function TaskDetail({
           isLoading={subtasksAreLoading}
           onCreate={async (requestBody) => {
             const created = await onCreateSubtask(requestBody);
+            subtaskRequest.current++;
+            setSubtasksAreLoading(false);
             setSubtasks((current) => [created, ...current.filter((item) => item.id !== created.id)]);
           }}
           onOpenSubtask={onOpenSubtask}
@@ -381,6 +392,7 @@ export function TaskDetail({
 }
 
 function TaskHeaderEditor({
+  onDirty,
   children,
   readOnly,
   onUpdateTaskItem,
@@ -390,6 +402,7 @@ function TaskHeaderEditor({
   t,
   taskItem,
 }: {
+  onDirty: (dirty: boolean) => void;
   children: ReactNode;
   readOnly: boolean;
   onUpdateTaskItem: (requestBody: UpdateTaskItemRequest) => Promise<void>;
@@ -401,8 +414,7 @@ function TaskHeaderEditor({
 }) {
   const [title, setTitle] = useState(taskItem.title);
   const [status, setStatus] = useState(taskItem.status ?? '');
-  const [category, setCategory] = useState(taskItem.category ?? '');
-  const [categoryProjectId, setCategoryProjectId] = useState(taskItem.projectId ?? '');
+  const category = taskItem.category ?? '';
   const [followUpDate, setFollowUpDate] = useState(toDateInputValue(taskItem.followUpAt));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -417,101 +429,33 @@ function TaskHeaderEditor({
     : displayedProjects[0] ?? null;
   const displayedCategoryLabel = splitTaskCategories(taskItem.category).join(', ') || t('noCategory');
 
-  useEffect(() => {
-    setTitle(taskItem.title);
-    setStatus(taskItem.status ?? '');
-    setCategory(taskItem.category ?? '');
-    const taskCategoryNames = splitTaskCategories(taskItem.category);
-    setCategoryProjectId(
-      taskItem.projectId ??
-      projects.find((project) =>
-        taskCategoryNames.some((categoryName) =>
-          categoryName.toLowerCase() === project.name.toLowerCase()))?.id ??
-      '',
-    );
-    setFollowUpDate(toDateInputValue(taskItem.followUpAt));
-    setSaveState('idle');
-  }, [projects, taskItem]);
-
-  useEffect(() => {
-    setEditingField(null);
-  }, [taskItem.id]);
-
-  useEffect(() => {
-    editingFieldRef.current = editingField;
-  }, [editingField]);
-
-  const clearEditingField = (field?: typeof editingField) => {
-    if (!field || editingFieldRef.current === field) {
-      setEditingField(null);
+  // Hydrate only on opening a field. Other task updates can arrive mid-edit.
+  const cancelTitle = useRef(false);
+  const openField = (field: typeof editingField) => {
+    if (isSubmitting || (saveState === 'error' && editingField === 'title' && field)) return;
+    if (field === 'title') {
+      cancelTitle.current = false;
+      setTitle(taskItem.title);
     }
+    if (field === 'status') setStatus(taskItem.status ?? '');
+    if (field === 'followUp') setFollowUpDate(toDateInputValue(taskItem.followUpAt));
+    editingFieldRef.current = field;
+    setEditingField(field);
+    setSaveState('idle');
   };
 
-  const saveChanges = async (overrides: Partial<{
-    title: string;
-    status: string;
-    category: string;
-    projectId: string | null;
-    followUpDate: string;
-  }> = {}, options: { field?: typeof editingField; keepEditing?: boolean } = {}) => {
-    if (readOnly) {
+  const saveChanges = async (field: NonNullable<typeof editingField>, patch: UpdateTaskItemRequest | null) => {
+    if (readOnly || isSubmitting || editingFieldRef.current !== field) return;
+    if (!patch) {
+      openField(null);
       return;
     }
-
-    const nextTitle = (overrides.title ?? title).trim();
-    const nextStatus = (overrides.status ?? status).trim();
-    const nextCategory = joinTaskCategories(splitTaskCategories(overrides.category ?? category)) ?? '';
-    const nextProjectId = Object.prototype.hasOwnProperty.call(overrides, 'projectId')
-      ? overrides.projectId
-      : Object.prototype.hasOwnProperty.call(overrides, 'category')
-        ? getPrimaryProjectIdForCategories(nextCategory, projects)
-        : categoryProjectId;
-    const nextFollowUpDate = overrides.followUpDate ?? followUpDate;
-    const normalizedFollowUpAt = nextFollowUpDate
-      ? new Date(`${nextFollowUpDate}T12:00:00`).toISOString()
-      : null;
-    const normalizedNextProjectId = nextProjectId ?? '';
-    const normalizedCurrentProjectId = taskItem.projectId ?? '';
-
-    if (!nextTitle) {
-      setTitle(taskItem.title);
-      clearEditingField(options.field);
-      return;
-    }
-
-    const hasChanges =
-      nextTitle !== taskItem.title ||
-      nextStatus !== (taskItem.status ?? '') ||
-      nextCategory !== (joinTaskCategories(splitTaskCategories(taskItem.category)) ?? '') ||
-      normalizedNextProjectId !== normalizedCurrentProjectId ||
-      normalizedFollowUpAt !== taskItem.followUpAt;
-
-    if (!hasChanges) {
-      if (!options.keepEditing) {
-        clearEditingField(options.field);
-      }
-      return;
-    }
-
     setSaveState('saving');
     setIsSubmitting(true);
     try {
-      await onUpdateTaskItem({
-        title: nextTitle,
-        status: nextStatus,
-        category: nextCategory,
-        projectId: nextProjectId || null,
-        followUpAt: normalizedFollowUpAt,
-      });
+      await onUpdateTaskItem(patch);
       setSaveState('saved');
-      setTitle(nextTitle);
-      setStatus(nextStatus);
-      setCategory(nextCategory);
-      setCategoryProjectId(nextProjectId ?? '');
-      setFollowUpDate(nextFollowUpDate);
-      if (!options.keepEditing) {
-        clearEditingField(options.field);
-      }
+      if (editingFieldRef.current === field) setEditingField(null);
     } catch {
       setSaveState('error');
     } finally {
@@ -519,7 +463,11 @@ function TaskHeaderEditor({
     }
   };
 
-  const cancelTitle = useRef(false);
+  useEffect(() => {
+    onDirty(!readOnly && ((editingField === 'title' && title.trim() !== taskItem.title)
+      || (editingField === 'status' && status !== (taskItem.status ?? ''))
+      || (editingField === 'followUp' && followUpDate !== toDateInputValue(taskItem.followUpAt))));
+  }, [readOnly, editingField, title, status, followUpDate, taskItem.title, taskItem.status, taskItem.followUpAt, onDirty]);
 
   if (readOnly) {
     return (
@@ -563,7 +511,9 @@ function TaskHeaderEditor({
             className="task-title-input"
             disabled={isSubmitting}
             onBlur={() => {
-              if (!cancelTitle.current) void saveChanges({}, { field: 'title' });
+              if (cancelTitle.current) return;
+              const next = title.trim();
+              void saveChanges('title', next && next !== taskItem.title ? { title: next } : null);
             }}
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={(event) => {
@@ -571,7 +521,7 @@ function TaskHeaderEditor({
               event.stopPropagation();
               cancelTitle.current = true;
               setTitle(taskItem.title);
-              setEditingField(null);
+              openField(null);
             }}
             required
             value={title}
@@ -581,8 +531,7 @@ function TaskHeaderEditor({
             className="heading-edit-trigger task-heading-trigger"
             onClick={(event) => {
               event.stopPropagation();
-              cancelTitle.current = false;
-              setEditingField('title');
+              openField('title');
             }}
             title={t('editTask')}
             type="button"
@@ -599,7 +548,7 @@ function TaskHeaderEditor({
             aria-label={t('status')}
             autoFocus
             disabled={isSubmitting}
-            onBlur={() => void saveChanges({}, { field: 'status' })}
+            onBlur={() => void saveChanges('status', status === (taskItem.status ?? '') ? null : { status })}
             onChange={(event) => {
               setStatus(event.target.value);
             }}
@@ -620,7 +569,7 @@ function TaskHeaderEditor({
             style={getContextChipStyle(taskItem.status ? statusColors[taskItem.status] ?? null : null)}
             onClick={(event) => {
               event.stopPropagation();
-              setEditingField('status');
+              openField('status');
             }}
             type="button"
           >
@@ -630,19 +579,11 @@ function TaskHeaderEditor({
         {editingField === 'category' ? (
           <CategoryMultiSelect
             disabled={isSubmitting}
-            onCancel={() => setEditingField(null)}
+            onCancel={() => openField(null)}
             onCommit={(nextCategories) => {
               const nextCategory = joinTaskCategories(nextCategories) ?? '';
-              const nextProjectId = getPrimaryProjectIdForCategories(nextCategory, projects);
-              setCategory(nextCategory);
-              setCategoryProjectId(nextProjectId ?? '');
-              void saveChanges(
-                {
-                  category: nextCategory,
-                  projectId: nextProjectId,
-                },
-                { field: 'category' },
-              );
+              void saveChanges('category', nextCategory === (joinTaskCategories(selectedCategoryNames) ?? '')
+                ? null : { category: nextCategory, projectId: getPrimaryProjectIdForCategories(nextCategory, projects) });
             }}
             projects={projects}
             selectedCategories={selectedCategoryNames}
@@ -655,7 +596,7 @@ function TaskHeaderEditor({
             title={t('category')}
             onClick={(event) => {
               event.stopPropagation();
-              setEditingField('category');
+              openField('category');
             }}
             style={getContextChipStyle(displayedProject?.color ?? null)}
             type="button"
@@ -668,7 +609,8 @@ function TaskHeaderEditor({
             aria-label={t('followUpDate')}
             autoFocus
             disabled={isSubmitting}
-            onBlur={() => void saveChanges({}, { field: 'followUp' })}
+            onBlur={() => void saveChanges('followUp', followUpDate === toDateInputValue(taskItem.followUpAt)
+              ? null : followUpDate ? { followUpAt: new Date(`${followUpDate}T12:00:00`).toISOString() } : { clearFollowUp: true })}
             onChange={(event) => {
               setFollowUpDate(event.target.value);
             }}
@@ -683,7 +625,7 @@ function TaskHeaderEditor({
             data-tone={getFollowUpTone(taskItem.followUpAt)}
             onClick={(event) => {
               event.stopPropagation();
-              setEditingField('followUp');
+              openField('followUp');
             }}
             type="button"
           >

@@ -29,7 +29,8 @@ public interface IAdministrationService
         string email,
         string actor,
         string reason,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        Guid? expectedUserId = null);
 
     Task<AccountDeletionResult?> DeleteUserAsync(
         string email,

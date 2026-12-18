@@ -270,6 +270,10 @@ internal sealed class EfAdministrationRepository : IAdministrationRepository
             .Select(session => new
             {
                 session.UserId,
+                session.LastSeenAt,
+                session.SignInCountry,
+                session.DeviceName,
+                session.SessionType,
                 session.RevokedAt,
                 session.ExpiresAt
             })
@@ -284,6 +288,9 @@ internal sealed class EfAdministrationRepository : IAdministrationRepository
                 membership.Role
             })
             .ToListAsync(cancellationToken);
+
+        var latest = sessions.GroupBy(session => session.UserId)
+            .ToDictionary(group => group.Key, group => group.MaxBy(session => session.LastSeenAt));
 
         return users
             .OrderByDescending(user => user.CreatedAt)
@@ -302,7 +309,12 @@ internal sealed class EfAdministrationRepository : IAdministrationRepository
                 memberships.Count(membership =>
                     membership.UserId == user.Id &&
                     membership.Role == WorkspaceMembershipRole.Owner),
-                memberships.Count(membership => membership.UserId == user.Id)))
+                memberships.Count(membership => membership.UserId == user.Id),
+                user.HasPasswordCredential,
+                latest.GetValueOrDefault(user.Id)?.LastSeenAt,
+                latest.GetValueOrDefault(user.Id)?.DeviceName,
+                latest.GetValueOrDefault(user.Id)?.SessionType.ToString(),
+                latest.GetValueOrDefault(user.Id)?.SignInCountry))
             .ToList();
     }
 
