@@ -26,6 +26,7 @@ services:
       Database__ApplyMigrationsOnStartup: ${DUMPTETHER_APPLY_MIGRATIONS_ON_STARTUP:-false}
       DataProtection__KeysPath: /home/app/.aspnet/DataProtection-Keys
       ReverseProxy__TrustForwardedHeaders: "true"
+      Auth__TrustProxyCountry: ${DUMPTETHER_TRUST_PROXY_COUNTRY:-false}
       Auth__RequireAuthentication: ${DUMPTETHER_REQUIRE_AUTHENTICATION:-true}
       Auth__AllowGuestSessions: ${DUMPTETHER_ALLOW_GUEST_SESSIONS:-false}
       Auth__SignupMode: ${DUMPTETHER_SIGNUP_MODE:-InviteOnly}

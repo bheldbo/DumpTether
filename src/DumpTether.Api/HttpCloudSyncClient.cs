@@ -385,7 +385,8 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                 request.FollowUpAt,
                 BuildFieldValuePayload(request.FieldValues),
                 ProjectId: null,
-                Description: request.Description),
+                Description: request.Description,
+                ClearFollowUp: request.FollowUpAt is null),
             cancellationToken);
 
         return MapTask(response);

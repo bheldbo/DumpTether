@@ -73,7 +73,7 @@ export function NoteComposer({ onAdd, onDirty, t }: {
       try {
         await onAdd({ note: note.trim(), isChecked: checklist ? false : null });
         setNote('');
-        input.current?.focus();
+        if (input.current?.form?.contains(document.activeElement)) input.current.focus({ preventScroll: true });
       } catch {
         // useTaskNotes reports the failure. Keep the draft for retry.
       } finally {
@@ -131,7 +131,7 @@ function NoteEntry({
 
   async function save() {
     if (readOnly || saving) return;
-    if (!draft?.trim() || !dirty) {
+    if (!draft?.trim() || draft.trim() === entry.details) {
       setDraft(null);
       return;
     }

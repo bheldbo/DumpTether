@@ -15,7 +15,8 @@ public sealed class UserSession
         UserSessionType sessionType,
         string? userAgent,
         string? ipAddressHash,
-        string? deviceName)
+        string? deviceName,
+        string? signInCountry)
     {
         Id = id;
         UserId = userId;
@@ -27,6 +28,7 @@ public sealed class UserSession
         UserAgent = userAgent;
         IpAddressHash = ipAddressHash;
         DeviceName = deviceName;
+        SignInCountry = NormalizeCountry(signInCountry);
     }
 
     public Guid Id { get; private set; }
@@ -51,6 +53,28 @@ public sealed class UserSession
 
     public string? DeviceName { get; private set; }
 
+    public string? SignInCountry { get; private set; }
+
+    private static string? NormalizeCountry(string? value)
+    {
+        if (value is not { Length: 2 } || !value.All(char.IsAsciiLetter))
+        {
+            return null;
+        }
+
+        // ISO 3166-1 alpha-2. Excludes unknown, reserved and anonymizer codes.
+        const string countries =
+            " AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+            "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+            "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+            "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ " +
+            "NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW " +
+            "SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ " +
+            "UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW ";
+        var code = value.ToUpperInvariant();
+        return countries.Contains($" {code} ", StringComparison.Ordinal) ? code : null;
+    }
+
     public static UserSession Create(
         Guid userId,
         string sessionTokenHash,
@@ -59,7 +83,8 @@ public sealed class UserSession
         UserSessionType sessionType = UserSessionType.Browser,
         string? userAgent = null,
         string? ipAddressHash = null,
-        string? deviceName = null)
+        string? deviceName = null,
+        string? signInCountry = null)
     {
         DomainGuards.NotEmpty(userId, nameof(userId));
 
@@ -77,7 +102,8 @@ public sealed class UserSession
             sessionType,
             Truncate(DomainGuards.OptionalTrimmed(userAgent), 512),
             DomainGuards.OptionalTrimmed(ipAddressHash),
-            Truncate(DomainGuards.OptionalTrimmed(deviceName), 120));
+            Truncate(DomainGuards.OptionalTrimmed(deviceName), 120),
+            signInCountry);
     }
 
     public bool IsUsable(DateTimeOffset now)

@@ -292,6 +292,11 @@ public sealed class TaskItemsApiTests
         Assert.Equal("After update", updated.Title);
         Assert.Equal("In Progress", updated.Status);
         Assert.Equal(followUpAt, updated.FollowUpAt);
+        var renamed = await PatchTaskItemAsync(client, created.Id, new { title = "Still scheduled" });
+        Assert.Equal(followUpAt, renamed.FollowUpAt);
+        var cleared = await PatchTaskItemAsync(client, created.Id, new { clearFollowUp = true });
+        Assert.Null(cleared.FollowUpAt);
+        Assert.Equal(renamed.Title, cleared.Title);
     }
 
     [Fact]

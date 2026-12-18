@@ -24,10 +24,6 @@ export function CategoryMultiSelect({
   const selectedNames = new Set(draftCategories.map((category) => category.toLowerCase()));
 
   useEffect(() => {
-    setDraftCategories(selectedCategories);
-  }, [selectedCategories]);
-
-  useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
       if (
         pickerRef.current &&

@@ -35,12 +35,49 @@ public sealed class AdministrationServiceTests
         Assert.True(counts.GetProperty("generatedAt").TryGetDateTimeOffset(out _));
         var user = Assert.Single(root.GetProperty("users").EnumerateArray());
         Assert.Equal(new[] { "activeSessionCount", "confirmed", "createdAt", "email",
-            "isActive", "lastLoginAt", "ownedBoardCount" },
+            "hasPassword", "id", "isActive", "lastCountry", "lastDevice", "lastLoginAt", "lastSeenAt",
+            "lastSessionType", "ownedBoardCount" },
             user.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal("reader@example.com", user.GetProperty("email").GetString());
         Assert.True(user.GetProperty("isActive").GetBoolean());
+        Assert.True(user.GetProperty("hasPassword").GetBoolean());
+        Assert.Equal("DK", user.GetProperty("lastCountry").GetString());
+        Assert.Equal("Browser", user.GetProperty("lastSessionType").GetString());
+        Assert.True(user.GetProperty("lastSeenAt").TryGetDateTimeOffset(out _));
+        Assert.True(user.GetProperty("id").TryGetGuid(out _));
         Assert.DoesNotContain("Private name", output);
         Assert.DoesNotContain("hash", output);
+    }
+
+    [Fact]
+    public async Task Cli_ActionsRequireMatchingIdentityAndAuditRevocation()
+    {
+        await using var environment = await TestEnvironment.CreateAsync();
+        var user = await environment.SeedUserAsync("reader@example.com", "Reader", addSession: true);
+        var db = environment.ServiceScope.ServiceProvider.GetRequiredService<DumpTetherDbContext>();
+        string Input(string action, Guid userId) => JsonSerializer.Serialize(new
+        {
+            action, userId, email = user.Email, actor = "operator", reason = "Requested by user"
+        });
+
+        Assert.Contains("account-unavailable", await environment.RunActionAsync(
+            Input("revoke-sessions", Guid.NewGuid()), false));
+        Assert.Contains("invalid-request", await environment.RunActionAsync(
+            Input("users delete", user.Id), false));
+        Assert.Contains("delivery-failed", await environment.RunActionAsync(
+            Input("send-password-reset", user.Id), false));
+        Assert.Empty(await db.PasswordResetTokens.ToListAsync());
+        Assert.Empty(await db.OperatorAuditEvents.ToListAsync());
+        var output = await environment.RunActionAsync(Input("revoke-sessions", user.Id), true);
+        Assert.DoesNotContain(user.Email, output);
+        using var result = JsonDocument.Parse(output);
+        Assert.Equal("sessions-revoked", result.RootElement.GetProperty("code").GetString());
+        Assert.Equal(1, result.RootElement.GetProperty("revokedCount").GetInt32());
+        var audit = await db.OperatorAuditEvents.SingleAsync();
+        Assert.Equal(user.Id, audit.TargetUserId);
+        Assert.Equal("operator", audit.Actor);
+        Assert.Equal("Requested by user", audit.Reason);
+        Assert.NotNull((await db.UserSessions.SingleAsync()).RevokedAt);
     }
 
     [Fact]
@@ -234,12 +271,17 @@ public sealed class AdministrationServiceTests
 
         public IAdministrationService Service { get; }
 
-        public async Task<string> RunCliAsync(params string[] args)
+        public Task<string> RunCliAsync(params string[] args) => RunProcessAsync(args, null, true);
+
+        public Task<string> RunActionAsync(string input, bool success) => RunProcessAsync(["action"], input, success);
+
+        private async Task<string> RunProcessAsync(string[] args, string? input, bool success)
         {
             var start = new ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = AppContext.BaseDirectory,
                 UseShellExecute = false,
+                RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true
@@ -253,11 +295,14 @@ public sealed class AdministrationServiceTests
             start.Environment["Database__Provider"] = "Sqlite";
             start.Environment["Database__Sqlite__Path"] = _databasePath;
             start.Environment["Email__Provider"] = "None";
+            start.Environment["PasswordRecovery__Enabled"] = "true";
             using var child = Process.Start(start)!;
+            await child.StandardInput.WriteAsync(input);
+            child.StandardInput.Close();
             var stdout = child.StandardOutput.ReadToEndAsync();
             var stderr = child.StandardError.ReadToEndAsync();
             await child.WaitForExitAsync();
-            Assert.True(child.ExitCode == 0, await stderr);
+            Assert.True((child.ExitCode == 0) == success, await stderr + await stdout);
             return await stdout;
         }
 
@@ -317,7 +362,7 @@ public sealed class AdministrationServiceTests
                         user.Id,
                         $"session-hash-{Guid.NewGuid():N}",
                         now,
-                        now.AddDays(30)));
+                        now.AddDays(30), signInCountry: "dk"));
             }
 
             if (addExpiredSession)

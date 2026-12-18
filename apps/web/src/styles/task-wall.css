@@ -1103,13 +1103,17 @@ button.member-chip:hover {
   min-height: 40px;
   min-width: 0;
   padding: 0 10px;
-  border: 1px solid #19233770;
-  border-radius: 6px;
-  background-color: white;
+  border: 1px solid #19233780;
+  border-radius: 4px;
+  background-color: #fffdf7;
+  box-shadow: 0 2px #19233720;
   color: var(--dt-ink);
   font-size: .85rem;
   font-weight: 500;
   text-overflow: ellipsis;
+}
+.filter-bar :is(input, select, .color-option-trigger, .filter-disclosure):hover {
+  border-color: var(--dt-ink);
 }
 .filter-bar :is(input, select, .color-option-trigger, .filter-disclosure):focus-visible {
   outline: 2px solid var(--dt-blue);
@@ -1118,8 +1122,26 @@ button.member-chip:hover {
 .filter-bar .reset-filters-button { flex: none; width: 40px; height: 40px; }
 .filter-bar .reset-filters-button[aria-hidden="true"] { display: none; }
 .filter-search { position: relative; flex: 1.65 1 190px; min-width: 0; }
-.filter-search .icon { position: absolute; top: 11px; left: 10px; color: #587080; pointer-events: none; }
-.filter-bar .filter-search input { padding-left: 35px; }
+.filter-search .icon {
+  position: absolute;
+  inset: 50% auto auto 12px;
+  transform: translateY(-50%);
+  color: var(--dt-ink);
+  pointer-events: none;
+}
+.filter-bar .filter-search input {
+  padding-left: 40px;
+  border-color: var(--dt-ink);
+  background: white;
+  box-shadow: inset 4px 0 var(--dt-paper), 0 2px #19233720;
+}
+.filter-search input::placeholder { color: #516276; }
+.filter-search:focus-within .icon { color: var(--dt-blue); }
+.filter-bar :is(.filter-search input:not(:placeholder-shown), select:has(option:checked:not([value=""]))) {
+  border-color: var(--dt-blue);
+  background-color: var(--dt-blue-light);
+  color: var(--dt-blue-dark);
+}
 .filter-bar .color-option-trigger { width: 100%; }
 .filter-bar .color-option-trigger > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -1145,7 +1167,9 @@ button.member-chip:hover {
   .filter-bar .color-option-menu { right: 0; left: auto; }
 }
 @media (max-width: 620px) {
-  .filter-bar input { font-size: 1rem; }
+  .filter-bar :is(input, select) { font-size: 1rem; }
+  .filter-bar .filter-search input { padding-left: 32px; }
+  .filter-search .icon { left: 9px; width: 16px; }
   .filter-bar .filter-disclosure { width: 88px; padding: 0 4px; }
   .filter-bar .filter-disclosure .icon { display: none; }
   .filter-bar .filter-search { margin-right: 94px; }

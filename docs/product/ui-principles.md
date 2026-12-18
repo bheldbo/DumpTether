@@ -27,6 +27,11 @@ DumpTether should feel like a lightweight personal sticker wall backed by a stru
 - After creation, focus the new task.
 - Quick syntax such as `Call Jan #Waiting` or `Order trackers @Procurement` is future work, not MVP behavior yet.
 
+Keep the folder icon on the current path segment. Pin angles vary by task ID
+and remain fixed during sorting and filtering. Preserve drafts across live
+updates. Blurring an unchanged field should close it without a request.
+Use one continuous paper surface for task details and ruled notes.
+
 ## Notes
 
 - Notes should feel like a simple email/message track inside a task.

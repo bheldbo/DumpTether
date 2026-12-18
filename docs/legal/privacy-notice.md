@@ -17,7 +17,10 @@ DumpTether processes:
 
 - account email, display name, confirmation state, and external login identity;
 - session and security metadata such as device label, user-agent summary, and
-  protected network metadata;
+  protected network metadata. When enabled, the server stores an approximate
+  sign-in country supplied by Cloudflare with the session for account support
+  and security. This estimate may reflect a VPN or mobile network. It does not
+  identify a precise location and expires with session record cleanup;
 - boards, tasks, notes, structured fields, templates, categories, sharing
   records, and settings supplied by users;
 - limited operational logs needed to secure and run the service.

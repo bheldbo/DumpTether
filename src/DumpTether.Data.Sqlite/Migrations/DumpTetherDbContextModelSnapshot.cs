@@ -1173,6 +1173,11 @@ namespace DumpTether.Data.Sqlite.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("session_type");
 
+                    b.Property<string>("SignInCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sign_in_country");
+
                     b.Property<string>("UserAgent")
                         .HasMaxLength(512)
                         .HasColumnType("TEXT")

@@ -516,6 +516,28 @@ public sealed class AuthApiTests
         Assert.Equal(HttpStatusCode.BadRequest, secondReset.StatusCode);
     }
 
+    [Theory]
+    [InlineData(false, "DK", null)]
+    [InlineData(true, "dk", "DK")]
+    [InlineData(true, "XX", null)]
+    [InlineData(true, "T1", null)]
+    [InlineData(true, "ZZ", null)]
+    [InlineData(true, "US,DK", null)]
+    public async Task SignInCountry_RequiresTrustedProxyAndValidCode(bool trusted, string header, string? expected)
+    {
+        using var factory = new DumpTetherApiFactory(
+            extraConfiguration: new Dictionary<string, string?> { ["Auth:TrustProxyCountry"] = trusted.ToString() });
+        using var client = factory.CreateClient();
+        await RegisterAsync(client, "country@example.com", "correct horse battery");
+        client.DefaultRequestHeaders.Add("X-DumpTether-Country", header);
+        await LoginAsync(client, "country@example.com", "correct horse battery");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DumpTetherDbContext>();
+        var session = await db.UserSessions.SingleAsync(row => row.DeviceName == "test client");
+        Assert.Equal(expected, session.SignInCountry);
+    }
+
     [Fact]
     public async Task OperatorPasswordReset_UsesStandardLinkAndWritesAuditEvidence()
     {
@@ -524,7 +546,26 @@ public sealed class AuthApiTests
             extraConfiguration: PasswordRecoveryConfiguration(),
             emailSender: emailSender);
         using var client = factory.CreateClient();
-        await RegisterAsync(client, "operator-reset@example.com", "correct horse battery");
+        var registered = await RegisterAsync(client, "operator-reset@example.com", "correct horse battery");
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
+            await Assert.ThrowsAsync<ValidationException>(() => authService.SendPasswordResetForOperatorAsync(
+                "operator-reset@example.com", "test-operator", "Stale account.", CancellationToken.None, Guid.NewGuid()));
+            emailSender.FailDelivery = true;
+            await Assert.ThrowsAsync<EmailDeliveryException>(() => authService.SendPasswordResetForOperatorAsync(
+                "operator-reset@example.com", "test-operator", "Provider failure.", CancellationToken.None,
+                registered.User.Id));
+            emailSender.FailDelivery = false;
+        }
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DumpTetherDbContext>();
+            Assert.Empty(await db.PasswordResetTokens.ToListAsync());
+            Assert.Empty(await db.OperatorAuditEvents.ToListAsync());
+        }
 
         using (var scope = factory.Services.CreateScope())
         {
@@ -533,7 +574,8 @@ public sealed class AuthApiTests
                 "operator-reset@example.com",
                 "test-operator",
                 "Account owner requested help.",
-                CancellationToken.None);
+                CancellationToken.None,
+                registered.User.Id);
         }
 
         var message = Assert.Single(emailSender.SentMessages);

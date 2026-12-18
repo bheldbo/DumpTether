@@ -43,7 +43,8 @@ public sealed record UpdateTaskItemRequest(
     DateTimeOffset? FollowUpAt = null,
     Dictionary<Guid, JsonElement>? FieldValues = null,
     Guid? ProjectId = null,
-    [MaxLength(4000)] string? Description = null);
+    [MaxLength(4000)] string? Description = null,
+    bool ClearFollowUp = false);
 
 public sealed record AddTaskTimelineEntryRequest(
     [MaxLength(4000)]

@@ -43,6 +43,7 @@ import {
   acceptShareLink,
   acceptIncomingWorkspaceInvitation,
   archiveTaskItem,
+  ApiError,
   cancelAccountDeletion,
   getAccountNotificationPreferences,
   checkHealth,
@@ -788,7 +789,7 @@ function App() {
         setErrorMessage(null);
 
         if (
-          selectedTaskId &&
+          !options.silent && selectedTaskId &&
           !selectedTasks.some((taskItem) =>
             taskItem.id === selectedTaskId || taskItem.id === selectedTask?.parentTaskItemId) &&
           !taskHasUnsavedChanges()
@@ -939,8 +940,13 @@ function App() {
             setSelectedTaskWorkspaceId(taskItem.workspaceId);
             setSelectedTask(taskItem);
           })
-          .catch(() => {
+          .catch((error) => {
             if (isDisposed || version !== cloudSessionVersion.current || request !== detailRequest || taskHasUnsavedChanges()) {
+              return;
+            }
+
+            if (!(error instanceof ApiError) || ![401, 403, 404].includes(error.status)) {
+              if (!isAbortError(error)) showToast(getErrorMessage(error), 'error');
               return;
             }
 

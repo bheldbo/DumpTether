@@ -1,6 +1,8 @@
 using DumpTether.App.Administration;
 using DumpTether.App.Auth;
 using System.Text.Json;
+using System.ComponentModel.DataAnnotations;
+using DumpTether.App.Email;
 
 namespace DumpTether.Admin;
 
@@ -28,6 +30,7 @@ internal sealed class AdminCommandRunner
             return (args[0].ToLowerInvariant(), args.ElementAtOrDefault(1)?.ToLowerInvariant()) switch
             {
                 ("stats", null) => await ShowStatisticsAsync(cancellationToken),
+                ("action", null) => await RunActionAsync(cancellationToken),
                 ("report", null) => await WriteReportAsync(cancellationToken),
                 ("users", "list") => await ListUsersAsync(args, cancellationToken),
                 ("users", "show") => await ShowUserAsync(args, cancellationToken),
@@ -38,6 +41,16 @@ internal sealed class AdminCommandRunner
                 ("sessions", "revoke") => await RevokeSessionsAsync(args, cancellationToken),
                 _ => UnknownCommand()
             };
+        }
+        catch (ValidationException exception)
+        {
+            Console.Error.WriteLine($"Operation refused: {exception.Message}");
+            return 3;
+        }
+        catch (Exception exception) when (exception is EmailDeliveryException or HttpRequestException or TaskCanceledException)
+        {
+            Console.Error.WriteLine("The reset email could not be confirmed. Check the email provider.");
+            return 4;
         }
         catch (ArgumentException exception)
         {
@@ -51,6 +64,84 @@ internal sealed class AdminCommandRunner
         }
     }
 
+    private async Task<int> RunActionAsync(CancellationToken cancellationToken)
+    {
+        static int Reply(string code, int? revokedCount = null)
+        {
+            var ok = code is "reset-sent" or "sessions-revoked";
+            Console.WriteLine(JsonSerializer.Serialize(new { ok, code, revokedCount }));
+            return ok ? 0 : 3;
+        }
+
+        try
+        {
+            var input = new byte[8193];
+            var length = await Console.OpenStandardInput().ReadAtLeastAsync(
+                input, input.Length, throwOnEndOfStream: false, cancellationToken);
+            if (length == input.Length)
+            {
+                return Reply("invalid-request");
+            }
+
+            using var json = JsonDocument.Parse(input.AsMemory(0, length));
+            var request = json.RootElement;
+            if (request.ValueKind != JsonValueKind.Object || request.EnumerateObject().Count() != 5)
+            {
+                return Reply("invalid-request");
+            }
+
+            string? Read(string key, int maxLength)
+            {
+                if (!request.TryGetProperty(key, out var item) || item.ValueKind != JsonValueKind.String)
+                {
+                    return null;
+                }
+                var value = item.GetString()!;
+                return string.IsNullOrWhiteSpace(value) || value.Length > maxLength || value.Any(char.IsControl)
+                    ? null : value.Trim();
+            }
+
+            var action = Read("action", 32);
+            var email = Read("email", 320);
+            var actor = Read("actor", 160);
+            var reason = Read("reason", 1000);
+            if (email is null || actor is null || reason is null ||
+                !Guid.TryParseExact(Read("userId", 36), "D", out var userId) || userId == Guid.Empty)
+            {
+                return Reply("invalid-request");
+            }
+
+            switch (action)
+            {
+                case "send-password-reset":
+                    await _authService.SendPasswordResetForOperatorAsync(email, actor, reason, cancellationToken, userId);
+                    return Reply("reset-sent");
+                case "revoke-sessions":
+                    var count = await _service.RevokeSessionsAsync(email, actor, reason, cancellationToken, userId);
+                    return count.HasValue ? Reply("sessions-revoked", count) : Reply("account-unavailable");
+                default:
+                    return Reply("invalid-request");
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        {
+            return Reply("invalid-request");
+        }
+        catch (ValidationException)
+        {
+            return Reply("account-unavailable");
+        }
+        catch (Exception exception) when (exception is EmailDeliveryException or HttpRequestException or TaskCanceledException)
+        {
+            return Reply("delivery-failed");
+        }
+        catch (Exception)
+        {
+            // Provider and persistence errors can contain private details.
+            return Reply("action-failed");
+        }
+    }
+
     private async Task<int> WriteReportAsync(CancellationToken cancellationToken)
     {
         var stats = await _service.GetStatisticsAsync(cancellationToken);
@@ -61,7 +152,13 @@ internal sealed class AdminCommandRunner
             stats,
             users = users.Select(user => new
             {
+                user.Id,
                 user.Email,
+                user.HasPassword,
+                user.LastSeenAt,
+                user.LastDevice,
+                user.LastCountry,
+                user.LastSessionType,
                 user.IsActive,
                 confirmed = user.EmailConfirmedAt.HasValue,
                 user.ActiveSessionCount,
@@ -283,6 +380,7 @@ internal sealed class AdminCommandRunner
         Console.WriteLine("  report   (JSON v1, statistics and up to 500 user summaries)");
         Console.WriteLine("  users list [--search text] [--limit 100]");
         Console.WriteLine("  users show <email>");
+        Console.WriteLine("  action (operator JSON on stdin)");
         Console.WriteLine();
         Console.WriteLine("Mutating commands require --actor and --reason:");
         Console.WriteLine("  users lock <email> --actor <name> --reason <text>");

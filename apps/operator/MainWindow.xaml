@@ -49,7 +49,7 @@
    <TextBlock Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
   </Border>
   <TextBlock DockPanel.Dock="Bottom" Margin="0,12,0,0" FontSize="12" Foreground="#465D74" TextWrapping="Wrap"
-   Text="Read-only snapshot   •   No automatic refresh   •   Times shown on this PC   •   Clears after 5 minutes or when minimized"/>
+   Text="SSH snapshot   •   No automatic refresh   •   Times shown on this PC   •   Clears after 5 minutes or when minimized"/>
   <TabControl Name="Tabs" Background="White" BorderBrush="#192337" Padding="16">
    <TabItem Header="Overview">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -82,13 +82,33 @@
       <TextBox Name="Search" TextChanged="Filter" IsUndoEnabled="False" AutomationProperties.Name="Filter by email" Padding="7" Width="260" HorizontalAlignment="Left"/>
       <TextBlock Name="Count" Margin="12,0" VerticalAlignment="Center"/>
      </DockPanel>
-     <DataGrid Name="Users" AutomationProperties.Name="Accounts"><DataGrid.Columns>
+     <Border Name="Details" DockPanel.Dock="Bottom" Margin="0,10,0,0" Padding="14,10" Background="#F4F8FC"
+             BorderThickness="1" BorderBrush="#AFC6DB" CornerRadius="5" Visibility="Collapsed">
+      <StackPanel>
+       <TextBlock Name="AccountTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+       <UniformGrid Columns="3" Margin="0,7">
+        <StackPanel><TextBlock Foreground="#47576A">Last login</TextBlock><TextBlock Name="LoginTime"/></StackPanel>
+        <StackPanel><TextBlock Foreground="#47576A">Most recent device</TextBlock><TextBlock Name="Device" TextTrimming="CharacterEllipsis"/></StackPanel>
+        <StackPanel><TextBlock Foreground="#47576A">Sign-in country (approx.)</TextBlock><TextBlock Name="Country"/></StackPanel>
+       </UniformGrid>
+       <TextBlock Name="Eligibility" TextWrapping="Wrap" Foreground="#47576A"/>
+       <DockPanel Name="Actions" Margin="0,10,0,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+         <Button Name="SendReset" Click="SendLink">Send reset link</Button>
+         <Button Name="Revoke" Click="RevokeAll" Background="White" Foreground="#942323">Sign out all sessions</Button>
+        </StackPanel>
+        <TextBox Name="Reason" IsUndoEnabled="False" MaxLength="300" Padding="7" VerticalContentAlignment="Center"
+                 AutomationProperties.Name="Audit reason" TextChanged="ReasonChanged"/>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <DataGrid Name="Users" SelectionMode="Single" SelectionChanged="SelectAccount" AutomationProperties.Name="Accounts"><DataGrid.Columns>
       <DataGridTextColumn Header="Email" Binding="{Binding Email}" Width="2.4*"/>
       <DataGridTextColumn Header="Account" Binding="{Binding State}" Width="116"/>
       <DataGridTextColumn Header="Sessions" Binding="{Binding ActiveSessionCount}" Width="86"/>
       <DataGridTextColumn Header="Boards" Binding="{Binding OwnedBoardCount}" Width="76"/>
       <DataGridTextColumn Header="Created" Binding="{Binding Joined}" SortMemberPath="CreatedAt" Width="112"/>
-      <DataGridTextColumn Header="Last login" Binding="{Binding LastSeen}" SortMemberPath="LastLoginAt" Width="155"/>
+      <DataGridTextColumn Header="Last activity" Binding="{Binding LastSeen}" SortMemberPath="LastSeenAt" Width="155"/>
      </DataGrid.Columns></DataGrid>
     </DockPanel>
    </TabItem>
@@ -96,7 +116,7 @@
     <StackPanel>
      <TextBlock FontWeight="SemiBold" FontSize="20">Request preview</TextBlock>
      <TextBlock Name="Preview" Background="#FFF5B2" Padding="16" FontFamily="Consolas" Margin="0,14" TextWrapping="Wrap"/>
-     <TextBlock TextWrapping="Wrap" LineHeight="24">This request reads server resources, Docker service status, aggregate usage and up to 500 account records. Each refresh opens one SSH connection. No account or container changes are available here.</TextBlock>
+     <TextBlock TextWrapping="Wrap" LineHeight="24">This request reads server resources, Docker health, usage and up to 500 accounts. Each refresh opens one SSH connection. Account actions require a reason and separate confirmation.</TextBlock>
     </StackPanel>
    </TabItem>
   </TabControl>

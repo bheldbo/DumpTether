@@ -1178,6 +1178,11 @@ namespace DumpTether.Data.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("session_type");
 
+                    b.Property<string>("SignInCountry")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("sign_in_country");
+
                     b.Property<string>("UserAgent")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")

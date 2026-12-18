@@ -543,7 +543,8 @@ internal sealed class AuthService : IAuthService
         string email,
         string actor,
         string reason,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? expectedUserId = null)
     {
         if (!_passwordRecoveryOptions.Value.Enabled)
         {
@@ -555,11 +556,17 @@ internal sealed class AuthService : IAuthService
             trackChanges: false,
             cancellationToken);
         if (user is null ||
+            (expectedUserId.HasValue && expectedUserId != user.Id) ||
             !user.IsActive ||
             user.EmailConfirmedAt is null ||
             !user.HasPasswordCredential)
         {
             throw new ValidationException("Account is not eligible for password recovery.");
+        }
+
+        if (_emailSender is NoOpEmailSender)
+        {
+            throw new EmailDeliveryException("No email provider configured.");
         }
 
         var auditEvent = OperatorAuditEvent.Create(
@@ -1241,7 +1248,8 @@ internal sealed class AuthService : IAuthService
             sessionType,
             metadata.UserAgent,
             _sessionTokenService.HashOptionalMetadata(metadata.IpAddress),
-            deviceName);
+            deviceName,
+            metadata.SignInCountry);
 
         user.MarkLoggedIn(now);
         await _authRepository.AddSessionAsync(session, cancellationToken);

@@ -109,6 +109,14 @@ DUMPTETHER_CORS_ALLOWED_ORIGIN_0=https://dumptether.example.com
 
 The API maps that to `Cors:AllowedOrigins:0` and rejects wildcard origins. Use an origin only, not a path.
 
+Optional sign-in country reporting requires migration
+`20261218000100_AddSessionSignInCountry` and the matching Caddyfile.
+Verify the origin is private behind Caddy and check the published Cloudflare
+IPv4 and IPv6 ranges before setting `DUMPTETHER_TRUST_PROXY_COUNTRY=true`.
+Caddy replaces the internal country header on Cloudflare connections and
+strips it elsewhere. Disable the option before changing proxy topology.
+Only new sessions receive a country when the provider supplies one.
+
 Production Compose enables trusted forwarded headers because Caddy is the only
 peer on the dedicated `proxy-api` network and its private Docker address is
 dynamic. Caddy gets public/ACME access through `public`; the API gets provider

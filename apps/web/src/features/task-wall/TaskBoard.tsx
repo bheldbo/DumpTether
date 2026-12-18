@@ -713,6 +713,7 @@ export function TaskBoard({
               key={taskItem.id}
               style={{
                 ...getTaskCardStyle(taskItem.color),
+                '--pin-angle': pinAngle(taskItem.id),
                 '--task-workspace-color': boardAccent(taskItem.workspaceId, sourceWorkspace?.color),
               } as CSSProperties}
             >
@@ -1038,6 +1039,15 @@ export function TaskBoard({
       ) : null}
     </section>
   );
+}
+
+// Keep each pin in place across filtering, reordering and live refreshes.
+function pinAngle(id: string) {
+  let seed = 0;
+  for (const character of id) {
+    seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
+  }
+  return `${(seed >>> 0) % 87 - 43}deg`;
 }
 
 function sortTaskItems(

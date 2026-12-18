@@ -1,11 +1,12 @@
 .timeline-panel.notes-panel {
   min-width: 0;
   align-content: start;
-  padding: 14px var(--sheet-inset) 18px;
+  padding: 10px var(--sheet-inset) 14px;
+  gap: 8px;
   border: 0;
-  border-top: 1px solid #19233740;
+  border-top: 1px solid #19233726;
   border-radius: 0 0 8px 8px;
-  background: radial-gradient(circle, #946f3021 0.8px, transparent 1px) 0 0 / 16px 16px, var(--writing-paper);
+  background: var(--writing-paper);
 }
 
 .notes-panel .section-heading h3 {
@@ -17,26 +18,25 @@
 }
 
 .note-count-label {
-  min-width: 22px;
-  padding: 3px 6px;
+  min-width: 20px;
+  padding: 3px 5px;
   border-radius: 4px;
-  background: var(--dt-blue-light);
-  color: var(--dt-blue-dark);
+  background: white;
+  color: var(--dt-ink);
   font-size: .75rem;
   text-align: center;
 }
 
 .timeline-form {
   display: grid;
-  border: 1px solid #8197ae;
-  border-radius: 8px;
-  background: white;
-  overflow: hidden;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom: 1px solid #19233726;
+  padding-bottom: 8px;
 }
 
 .timeline-form:focus-within {
   border-color: var(--dt-blue);
-  box-shadow: 0 0 0 3px #0964be20;
 }
 
 .timeline-form textarea {
@@ -45,15 +45,24 @@
   --line: 1.625rem;
   display: block;
   width: 100%;
-  padding: 6px 12px;
+  padding: 0;
+  resize: vertical;
+  min-height: calc(2 * var(--line));
+  background-color: transparent;
   line-height: var(--line);
   font-size: 1rem;
   border-radius: 0;
   background-image: linear-gradient(transparent calc(100% - 1px), #d7e5ef 0);
   background-size: 100% var(--line);
-  background-position: 0 6px;
+  background-position: 0 0;
   background-clip: content-box;
   background-attachment: local;
+}
+
+.timeline-form textarea:focus {
+  outline: 2px solid var(--dt-blue);
+  outline-offset: 3px;
+  box-shadow: none;
 }
 
 .timeline-form-footer {
@@ -62,8 +71,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  padding: 6px 10px 8px 12px;
-  background: white;
+  padding-top: 6px;
 }
 
 .timeline-form-footer .paper-action { min-width: 90px; }
@@ -257,7 +265,7 @@ button.note-body:focus-visible {
 }
 
 @container task (max-width: 340px) {
-  .timeline-form-footer .paper-action { flex: 1 1 100%; }
+  .timeline-form-footer .paper-action { min-width: 0; padding-inline: 7px; }
 }
 
 @container task (max-width: 520px) {

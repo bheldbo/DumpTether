@@ -52,6 +52,11 @@ public sealed class AuthController : ControllerBase
         _legalOptions = legalOptions;
     }
 
+    private AuthRequestMetadata GetRequestMetadata() =>
+        new(Request.Headers.UserAgent.FirstOrDefault(),
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            _authOptions.Value.TrustProxyCountry ? Request.Headers["X-DumpTether-Country"].ToString() : null);
+
     [HttpGet("options")]
     public ActionResult<AuthClientOptionsResponse> GetOptions()
     {
@@ -112,9 +117,7 @@ public sealed class AuthController : ControllerBase
         {
             var response = await _authService.LoginAsync(
                 request,
-                new AuthRequestMetadata(
-                    Request.Headers.UserAgent.FirstOrDefault(),
-                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                GetRequestMetadata(),
                 cancellationToken);
 
             AppendSessionCookie(response);
@@ -189,9 +192,7 @@ public sealed class AuthController : ControllerBase
         {
             var response = await _authService.DesktopCloudLoginAsync(
                 request,
-                new AuthRequestMetadata(
-                    Request.Headers.UserAgent.FirstOrDefault(),
-                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                GetRequestMetadata(),
                 cancellationToken);
 
             return Ok(response);
@@ -315,9 +316,7 @@ public sealed class AuthController : ControllerBase
                     result.Principal.FindFirstValue("name") ??
                     result.Principal.FindFirstValue(ClaimTypes.Name),
                     ReadLegalAcceptance(result.Properties)),
-                new AuthRequestMetadata(
-                    Request.Headers.UserAgent.FirstOrDefault(),
-                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                GetRequestMetadata(),
                 cancellationToken);
         }
         catch (ValidationException exception)
@@ -394,9 +393,7 @@ public sealed class AuthController : ControllerBase
         try
         {
             var response = await _authService.DevelopmentLoginAsync(
-                new AuthRequestMetadata(
-                    Request.Headers.UserAgent.FirstOrDefault(),
-                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                GetRequestMetadata(),
                 cancellationToken);
 
             AppendSessionCookie(response);
@@ -421,9 +418,7 @@ public sealed class AuthController : ControllerBase
         try
         {
             var response = await _authService.LocalDesktopLoginAsync(
-                new AuthRequestMetadata(
-                    Request.Headers.UserAgent.FirstOrDefault(),
-                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                GetRequestMetadata(),
                 cancellationToken);
 
             AppendSessionCookie(response);
@@ -443,9 +438,7 @@ public sealed class AuthController : ControllerBase
         try
         {
             var response = await _authService.GuestLoginAsync(
-                new AuthRequestMetadata(
-                    Request.Headers.UserAgent.FirstOrDefault(),
-                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                GetRequestMetadata(),
                 cancellationToken);
 
             AppendSessionCookie(response);
