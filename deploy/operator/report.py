@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -I
 """Fixed read-only report for the DumpTether operator SSH account."""
 import json
+from datetime import datetime, timezone
+import stat
+import time
 import os
 from pathlib import Path
 import re
@@ -28,7 +31,7 @@ COUNTS = ("registeredUserCount", "activeUserCount", "confirmedUserCount", "activ
 def run(command, timeout=5):
     return subprocess.run(
         command, cwd="/opt/dumptether", timeout=timeout, check=True,
-        env={"PATH": "/usr/bin:/bin", "HOME": "/root", "LANG": "C.UTF-8"},
+        env={"PATH": "/usr/bin:/bin", "HOME": "/root", "LANG": "C.UTF-8", "TZ": "UTC"},
         stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdout=subprocess.PIPE,
         encoding="utf-8",
     ).stdout
@@ -70,9 +73,60 @@ def accounts():
     return stats, users
 
 
+NIGHTLY = Path("/var/backups/dumptether/nightly")
+
+
+def backup():
+    def show(unit, fields):
+        output = run(["/usr/bin/systemctl", "show", "dumptether-backup." + unit,
+                      "--property=" + fields], timeout=2)
+        return dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
+
+    timer = show("timer", "ActiveState,UnitFileState,NextElapseUSecRealtime")
+    job = show("service", "Result,ActiveState,LoadState")
+    try:
+        next_time = datetime.strptime(timer.get("NextElapseUSecRealtime", ""),
+                                      "%a %Y-%m-%d %H:%M:%S UTC").isoformat() + "Z"
+    except ValueError:
+        next_time = None
+    directory = NIGHTLY.lstat()
+    if not stat.S_ISDIR(directory.st_mode):
+        raise ValueError("Invalid backup directory")
+    private = directory.st_uid == 0 and directory.st_mode & 0o077 == 0
+    items = []
+    for path in NIGHTLY.iterdir():
+        if not re.fullmatch(r"dumptether-[0-9]{8}T[0-9]{6}Z\.dump\.gpg", path.name):
+            continue
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077:
+            private = False
+        if stat.S_ISREG(info.st_mode):
+            published = datetime.strptime(path.name, "dumptether-%Y%m%dT%H%M%SZ.dump.gpg")
+            items.append((published.replace(tzinfo=timezone.utc), info))
+    published, latest = max(items, default=(None, None))
+    stamp = published.isoformat() if published else None
+    verified = latest and latest.st_size and abs(latest.st_mtime - published.timestamp()) <= 2
+    result = job.get("Result") if job.get("LoadState") == "loaded" else None
+    if (NIGHTLY / ".unverified").exists() and job.get("ActiveState") != "activating":
+        result = "incomplete" if result in (None, "success") else result
+    return {
+        "timerActive": timer.get("ActiveState") == "active",
+        "timerEnabled": timer.get("UnitFileState") == "enabled",
+        "nextUtc": next_time, "lastResult": result or "unknown",
+        "latestUtc": stamp, "ageSeconds": int(time.time() - published.timestamp()) if published else None,
+        "sizeBytes": latest.st_size if latest else 0, "count": len(items), "private": private,
+        # Only a successfully decrypted and restored archive is renamed into this namespace.
+        "restoreVerifiedUtc": stamp if verified else None,
+    }
+
+
 def snapshot():
     result = {"version": 1, "stats": None, "users": [], "host": host(), "services": []}
     unavailable = (subprocess.SubprocessError, OSError, ValueError, TypeError, KeyError)
+    try:
+        result["backup"] = backup()
+    except unavailable:
+        result["backup"] = None
     try:
         result["services"] = services()
     except unavailable:

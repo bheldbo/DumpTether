@@ -52,8 +52,14 @@
    Text="SSH snapshot   •   No automatic refresh   •   Times shown on this PC   •   Clears after 5 minutes or when minimized"/>
   <TabControl Name="Tabs" Background="White" BorderBrush="#192337" Padding="16">
    <TabItem Header="Overview">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer Name="Overview" VerticalScrollBarVisibility="Auto">
      <StackPanel>
+      <TextBlock Name="Warnings" Background="#FFF1DD" Foreground="#802F0C" Padding="12,9"
+                 TextWrapping="Wrap" LineHeight="22" Visibility="Collapsed" Margin="0,0,9,14"/>
+      <TextBlock FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8">PostgreSQL backups · VPS only</TextBlock>
+      <UniformGrid Name="Backups" Columns="4"/>
+      <TextBlock Name="Schedule" TextWrapping="Wrap" LineHeight="21" Foreground="#344962"/>
+      <TextBlock TextWrapping="Wrap" Margin="0,0,0,14" Foreground="#47576A">Off-site copies are unverified. A VPS failure could also destroy local backups.</TextBlock>
       <TextBlock FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8">Activity and usage</TextBlock>
       <UniformGrid Name="Metrics" Columns="4"/>
       <TextBlock TextWrapping="Wrap" Margin="0,6,0,18" Foreground="#47576A">Recent sessions had activity in the last 15 minutes. A person can have several sessions.</TextBlock>
@@ -116,7 +122,7 @@
     <StackPanel>
      <TextBlock FontWeight="SemiBold" FontSize="20">Request preview</TextBlock>
      <TextBlock Name="Preview" Background="#FFF5B2" Padding="16" FontFamily="Consolas" Margin="0,14" TextWrapping="Wrap"/>
-     <TextBlock TextWrapping="Wrap" LineHeight="24">This request reads server resources, Docker health, usage and up to 500 accounts. Each refresh opens one SSH connection. Account actions require a reason and separate confirmation.</TextBlock>
+     <TextBlock TextWrapping="Wrap" LineHeight="24">This request reads server resources, local backup metadata, Docker health, usage and up to 500 accounts. Each refresh opens one SSH connection. Account actions require a reason and separate confirmation.</TextBlock>
     </StackPanel>
    </TabItem>
   </TabControl>

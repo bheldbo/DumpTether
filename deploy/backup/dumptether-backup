@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /opt/dumptether
+dir=/var/backups/dumptether/nightly
+install -d -o root -g root -m 0700 "$dir"
+exec 9>"$dir/.lock"
+flock -n 9
+compose=(docker compose --env-file .env.prod -f docker-compose.prod.yml)
+tmp=$(mktemp "$dir/.pending-XXXXXXXX")
+check=
+cleanup() {
+    if [[ -n "$check" ]]; then docker rm -fv "$check" >/dev/null || true; fi
+    rm -f -- "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' TERM INT
+touch "$dir/.unverified"
+key=/etc/dumptether/backup.key
+test -s "$key" && [[ $(stat -c '%u:%a' "$key") == 0:600 ]] || exit 1
+crypt=(gpg --no-options --batch --pinentry-mode loopback --no-symkey-cache --passphrase-file "$key")
+db=$("${compose[@]}" ps -q postgres)
+image=$(docker inspect -f '{{.Image}}' "$db")
+docker exec "$db" sh -ec 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' |
+    "${crypt[@]}" --symmetric --cipher-algo AES256 --output - > "$tmp"
+test -s "$tmp"
+
+# Restore using the running database image. No production mounts, ports or network.
+check=$(docker run -d --rm --network none --memory 512m --cpus 1 --log-driver none \
+    --tmpfs /var/lib/postgresql/data:rw,size=384m -e POSTGRES_HOST_AUTH_METHOD=trust \
+    "$image" postgres -c listen_addresses=)
+for attempt in {1..60}; do
+    if docker exec "$check" sh -c 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U postgres'; then break; fi
+    sleep 1
+done
+docker exec "$check" sh -c 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U postgres'
+"${crypt[@]}" --decrypt "$tmp" |
+    docker exec -i "$check" pg_restore -U postgres -d postgres --exit-on-error --no-owner --no-acl 2>/dev/null
+docker exec "$check" psql -U postgres -d postgres -Atqc 'SELECT count(*) FROM "__EFMigrationsHistory"' | grep -Eq '^[1-9][0-9]*$'
+docker rm -fv "$check" >/dev/null
+check=
+touch "$tmp"
+mv -T "$tmp" "$dir/dumptether-$(date -u +%Y%m%dT%H%M%SZ).dump.gpg"
+find "$dir" -maxdepth 1 -type f -name 'dumptether-????????T??????Z.dump.gpg' -mtime +13 -delete
+rm -f "$dir/.unverified"
+echo 'Published verified nightly backup.'

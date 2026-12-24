@@ -16,13 +16,15 @@ public partial class MainWindow : Window
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args is ["--verify"])
+        if (args is ["--verify" or "--verify-health"])
         {
             // Validate the same transport and contract without rendering or printing account data.
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 var report = Connection.Load().Read(timeout.Token).GetAwaiter().GetResult();
+                if (args[0] == "--verify-health")
+                    return Monitoring.ServerWarnings(report).Any() || Monitoring.BackupWarnings(report.Backup).Any() ? 2 : 0;
                 return report.Stats != null && report.Host.Ready && report.Services.Length > 0 ? 0 : 2;
             }
             catch { return 1; }
@@ -74,6 +76,10 @@ public partial class MainWindow : Window
         Refresh.Content = "Connect via SSH";
         Metrics.Children.Clear();
         Machine.Children.Clear();
+        Backups.Children.Clear();
+        Schedule.Text = Warnings.Text = "";
+        Warnings.Visibility = Visibility.Collapsed;
+        Overview.ScrollToTop();
         Count.Text = ContainerStatus.Text = Readiness.Text = "";
         Status.Text = message;
         Tabs.IsEnabled = true;
@@ -118,7 +124,8 @@ public partial class MainWindow : Window
     {
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock { Text = label, FontSize = 13, TextWrapping = TextWrapping.Wrap });
-        stack.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 22, FontWeight = FontWeights.SemiBold });
+        stack.Children.Add(new TextBlock { Text = value.ToString(), FontSize = 22, FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new Border {
             Child = stack, Padding = new Thickness(12), Margin = new Thickness(0,0,9,10),
             Background = (Brush)new BrushConverter().ConvertFromString(background)!,
@@ -131,9 +138,27 @@ public partial class MainWindow : Window
         snapshot = report;
         var s = report.Stats;
         var h = report.Host;
-        Status.Text = s == null
-            ? "Account statistics unavailable. Check the API container and CLI installation."
-            : $"{h.Name}    •    Snapshot from {s.GeneratedAt.LocalDateTime:g}    •    {(h.Ready ? "API ready" : "Readiness check failed")}";
+        var backupWarnings = Monitoring.BackupWarnings(report.Backup).ToArray();
+        var warnings = backupWarnings.Concat(Monitoring.ServerWarnings(report)).ToArray();
+        var summary = warnings.Length == 0 ? "Local checks passed" : $"Review Overview ({warnings.Length})";
+        Status.Text = $"{h.Name}    •    {(s == null ? "Partial snapshot" : $"Snapshot from {s.GeneratedAt.LocalDateTime:g}")}    •    {summary}";
+        if (warnings.Length > 0)
+        {
+            Warnings.Text = string.Join("\n", warnings.Select(message => "•  " + message));
+            Warnings.Visibility = Visibility.Visible;
+        }
+        if (report.Backup is { } backup)
+        {
+            var passed = backupWarnings.Length == 0;
+            Tile(Backups, "Local checks", passed ? "Passed" : "Review", passed ? "#A1F2C2" : "#FFDCB6");
+            Tile(Backups, "Latest dump age", backup.Age, "#F4F7FF");
+            Tile(Backups, "Latest dump size", backup.Size, "#F4F7FF");
+            Tile(Backups, "Retained dumps", backup.Count, "#F4F7FF");
+            static string Local(DateTimeOffset? date) => date?.LocalDateTime.ToString("dd MMM yyyy HH:mm") ?? "Unknown";
+            Schedule.Text = $"Latest dump · {Local(backup.LatestUtc)}      Restore verified · {Local(backup.RestoreVerifiedUtc)}\n" +
+                $"Next run · {Local(backup.NextUtc)}      Timer · {(backup.TimerActive ? "active" : "inactive")}, " +
+                $"{(backup.TimerEnabled ? "enabled" : "disabled")}      Last result · {backup.LastResult ?? "unknown"}";
+        }
         if (s != null)
         {
             Tile(Metrics, "Registered users", s.RegisteredUserCount, "#FFED76");
