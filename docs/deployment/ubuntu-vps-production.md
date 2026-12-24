@@ -294,72 +294,41 @@ the reviewed schema/application compatibility requires it.
 
 ## 11. Automated Backups
 
-Create `/usr/local/sbin/dumptether-backup` as root:
+Run from the repository root on the VPS with Docker Compose, GnuPG, OpenSSL and systemd installed. Keep the existing key on upgrades. **Losing the key makes every archive encrypted with it unrecoverable.**
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-cd /opt/dumptether
-umask 077
-backup_dir=/var/backups/dumptether
-stamp=$(date -u +%Y%m%dT%H%M%SZ)
-tmp="$backup_dir/.dumptether-$stamp.dump"
-final="$backup_dir/dumptether-$stamp.dump"
-
-install -d -m 0700 "$backup_dir"
-docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres \
-  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$tmp"
-test -s "$tmp"
-mv "$tmp" "$final"
-find "$backup_dir" -type f -name 'dumptether-*.dump' -mtime +14 -delete
-```
-
-Then:
-
-```bash
-sudo chown root:root /usr/local/sbin/dumptether-backup
-sudo chmod 700 /usr/local/sbin/dumptether-backup
-```
-
-Create `/etc/systemd/system/dumptether-backup.service`:
-
-```ini
-[Unit]
-Description=DumpTether PostgreSQL backup
-Requires=docker.service
-After=docker.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/dumptether-backup
-```
-
-Create `/etc/systemd/system/dumptether-backup.timer`:
-
-```ini
-[Unit]
-Description=Run DumpTether backup nightly
-
-[Timer]
-OnCalendar=*-*-* 02:15:00
-Persistent=true
-RandomizedDelaySec=15m
-
-[Install]
-WantedBy=timers.target
-```
-
-Enable and test:
-
-```bash
+sudo install -d -m 700 /etc/dumptether /root/.gnupg
+sudo sh -ec 'umask 077; set -C; test -s /etc/dumptether/backup.key || openssl rand -hex 32 > /etc/dumptether/backup.key'
+sudo install -m 700 deploy/backup/dumptether-backup /usr/local/sbin/
+sudo install -m 644 deploy/backup/dumptether-backup.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now dumptether-backup.timer
-sudo systemctl start dumptether-backup.service
-sudo systemctl status dumptether-backup.service
+sudo systemctl start dumptether-backup.service && sudo systemctl enable --now dumptether-backup.timer
 sudo systemctl list-timers dumptether-backup.timer
-sudo ls -lh /var/backups/dumptether
+sudo journalctl -u dumptether-backup.service -n 20
+sudo ls -lh /var/backups/dumptether/nightly
 ```
+
+The timer runs daily between 02:15 and 02:30 UTC and catches up after downtime.
+The script streams a custom-format PostgreSQL dump through GnuPG. It decrypts
+the pending archive into a disposable container using the running PostgreSQL 16
+image, no network and an empty memory-backed data directory. It requires a clean
+restore and at least one EF migration before publishing the encrypted file.
+Rerun the service for a fresh drill. To rehearse an older archive, reuse the
+isolated container and decryption steps in the script with the selected file as
+input. Never point the drill at production. Roles, grants, application secrets
+and server configuration need separate recovery procedures.
+
+Only verified nightly files in the dedicated directory expire after 14 days,
+and only after a successful run. Manual dumps are outside this policy.
+When database growth approaches the 384 MiB restore volume or 512 MiB memory
+limit, review host capacity and raise both limits or move the drill to a
+dedicated restore host. A failed drill stops publication and leaves earlier
+backups in place. Operator checks the systemd result, timer, file permissions
+and archive age on refresh. Its restore timestamp records publication after a
+successful drill. It does not recheck archive contents on each refresh.
+
+The key and archives share one failure domain. VPS-only mode cannot recover
+from host loss. Plan separate protected key escrow before relying on remote copies.
 
 The PostgreSQL dump is only one recovery asset. Also back up the
 `dumptether-data-protection-keys` Docker volume because losing those keys can

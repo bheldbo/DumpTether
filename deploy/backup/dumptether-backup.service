@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up DumpTether and verify an isolated restore
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/local/sbin/dumptether-backup
+TimeoutStartSec=30min

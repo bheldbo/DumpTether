@@ -168,3 +168,7 @@ Test pull-only and bidirectional sync in `tests/DumpTether.Api.Tests/SyncApiTest
 - Template editing is retired. Retain the legacy field reader, sync mappings and server endpoints until older client compatibility and data migration are addressed.
 - Existing note edits, including toggles after initial sync, inherit the sync limitations in ADR 0006. Verify conflict and deletion semantics before extending replication.
 - Operator tooling (#72) needs an admin CLI composition smoke test. Resolving AuthService at startup requires a non-HTTP token accessor even for stats. See ADR 0009.
+
+## Desktop header sync (#129)
+
+See [desktop sync review](desktop-sync-review.md). SyncService and HttpCloudSyncClient need guarded writes, explicit clears and push-only tests before the next desktop preview. This changes the sync contract and is independent of VPS monitoring.

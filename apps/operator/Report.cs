@@ -40,7 +40,8 @@ internal sealed record Container(string Service, string Image, string State, str
     public string Check => string.IsNullOrWhiteSpace(Health) ? "—" : Health;
 }
 
-internal sealed record Report(int Version, Stats? Stats, Account[] Users, Host Host, Container[] Services)
+internal sealed record Report(int Version, Stats? Stats, Account[] Users, Host Host, Container[] Services,
+    Backup? Backup = null)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     internal static Report Parse(string text)

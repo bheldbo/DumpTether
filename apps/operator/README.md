@@ -4,6 +4,32 @@ Open DumpTether.Operator.exe, review **SSH request**, then click **Connect via S
 
 The dashboard shows the one-minute load average, available memory and disk, uptime, API readiness and account totals. Containers shows state, health checks and restart counts. Users filters up to 500 loaded accounts by email. Times are local to the PC. This is a snapshot. A recently active session does not prove that a person is online.
 
+## Backup and service checks
+
+Open **Overview** after connecting. The backup section shows the age and
+size of the latest local PostgreSQL dump, the number retained, the latest
+restore check and the next scheduled run. The PC receives metadata only.
+These checks cover the VPS. Verify encrypted off-site copies separately.
+
+Review any warning at the top. Check the backup service journal on the VPS
+if a dump is missing, older than 30 hours, lacks a successful restore check,
+or the last job failed. Also check the timer and backup permissions. A server
+running an older report can still show accounts and services while displaying
+a backup status warning.
+
+Server warnings cover unavailable API or account data, missing or unhealthy
+production services, any cumulative container restarts, load at or above the
+core count, and at most 10% available memory or disk. Look at **Containers**
+for individual service details. Refresh to see whether a load spike persists.
+This dashboard has no background alerts.
+
+Use `--verify-health` to run the same checks over SSH without displaying
+account data. Exit 0 means no local warnings, 1 means a connection or format
+error, and 2 means at least one check needs attention. The original
+`--verify` transport check remains available. To test offline after a
+Release build, run `pwsh -NoProfile -File apps/operator/Test-Monitoring.ps1`
+from the repository root with PowerShell 7.4 or newer.
+
 ## Account support
 
 Select an account under **Users** to see last login, most recent session

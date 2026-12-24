@@ -9,6 +9,9 @@ import report
 
 class ReportTests(unittest.TestCase):
     def setUp(self):
+        monitor = patch.object(report, "backup", side_effect=OSError)
+        monitor.start()
+        self.addCleanup(monitor.stop)
         self.payload = {
             "version": 1,
             "stats": {**dict.fromkeys(report.COUNTS, 2), "generatedAt": "2026-01-02T00:00:00Z"},
