@@ -363,12 +363,14 @@ function App() {
   const cloudSyncSelectionRef = useRef({
     taskId: selectedTaskId,
     taskWorkspaceId: selectedTaskRequestWorkspaceId,
+    isOverview: Boolean(workspace && isSystemAllTasksWorkspace(workspace)),
     viewId: currentViewId,
     workspaceId: selectedWorkspaceId,
   });
   cloudSyncSelectionRef.current = {
     taskId: selectedTaskId,
     taskWorkspaceId: selectedTaskRequestWorkspaceId,
+    isOverview: Boolean(workspace && isSystemAllTasksWorkspace(workspace)),
     viewId: currentViewId,
     workspaceId: selectedWorkspaceId,
   };
@@ -1028,6 +1030,39 @@ function App() {
     }
   }, [invalidateCloudImports, refreshDesktopMemberships]);
 
+  const refreshAfterSync = useCallback(async (
+    workspaceId: string, response: SyncWorkspaceWithCloudResponse, version: number, mutation: number,
+  ) => {
+    // A push or unchanged retry also updates the checkpoint. Avoid replacing a
+    // newer local edit or interrupting an editor just to change its indicator.
+    const selection = cloudSyncSelectionRef.current;
+    if (mutation === workspaceMutationSequenceRef.current) {
+      const byId = new Map(response.taskStates.map((state) => [state.taskItemId, state]));
+      setTaskItems((items) => items.map((item) => {
+        const syncState = item.workspaceId === workspaceId && byId.get(item.id);
+        return syncState ? { ...item, syncState } : item;
+      }));
+      setSelectedTask((task) => {
+        const syncState = task?.workspaceId === workspaceId && byId.get(task.id);
+        return task && syncState ? { ...task, syncState } : task;
+      });
+    }
+
+    if (!response.pulled && !response.updatedLocal) return;
+    if (selection.workspaceId === workspaceId || selection.isOverview) {
+      await loadWorkspace(selection.viewId, selection.workspaceId, { force: true, silent: true });
+    }
+    if (version !== cloudSessionVersion.current || taskHasUnsavedChanges() ||
+      !selection.taskId || selection.taskWorkspaceId !== workspaceId) return;
+    const sequence = workspaceMutationSequenceRef.current;
+    const task = await getTaskItem(selection.taskId, { workspaceId });
+    const current = cloudSyncSelectionRef.current;
+    if (version === cloudSessionVersion.current && sequence === workspaceMutationSequenceRef.current &&
+      current.taskId === task.id && current.taskWorkspaceId === workspaceId && !taskHasUnsavedChanges()) {
+      setSelectedTask(task);
+    }
+  }, [loadWorkspace, taskHasUnsavedChanges]);
+
   const performBackgroundCloudSync = useCallback(async (workspaceId: string) => {
     const version = cloudSessionVersion.current;
     if (
@@ -1060,6 +1095,7 @@ function App() {
 
     cloudSyncPendingRef.current.delete(workspaceId);
     cloudSyncInFlightRef.current.add(workspaceId);
+    const mutation = workspaceMutationSequenceRef.current;
     try {
       const response = await syncWorkspaceWithCloud(workspaceId, {
         pushLocalChanges: true,
@@ -1089,40 +1125,8 @@ function App() {
         // Sync succeeded; stale account presentation is less harmful than failing the sync.
       }
 
-      const currentSelection = cloudSyncSelectionRef.current;
-      if (
-        currentSelection.workspaceId === workspaceId &&
-        (response.pulled > 0 ||
-          response.updatedLocal > 0 ||
-          response.conflicts > 0 ||
-          response.failed > 0)
-      ) {
-        await loadWorkspace(currentSelection.viewId, workspaceId, {
-          force: true,
-          silent: true,
-        });
-      }
-
-      const taskSelection = cloudSyncSelectionRef.current;
-      if (
-        taskSelection.taskId &&
-        taskSelection.taskWorkspaceId === workspaceId &&
-        response.updatedLocal > 0
-      ) {
-        const taskId = taskSelection.taskId;
-        const refreshedTask = await getTaskItem(taskId, { workspaceId });
-        const latestSelection = cloudSyncSelectionRef.current;
-        if (
-          version === cloudSessionVersion.current &&
-          latestSelection.taskId === taskId &&
-          latestSelection.taskWorkspaceId === workspaceId
-        ) {
-          if (!taskHasUnsavedChanges()) {
-            setSelectedTask(refreshedTask);
-          }
-        }
-      }
-    } catch (error) {
+      await refreshAfterSync(workspaceId, response, version, mutation);
+    } catch {
       if (version !== cloudSessionVersion.current) return;
       const now = Date.now();
       await refreshAccessAfterSyncFailure(version);
@@ -1131,7 +1135,7 @@ function App() {
       cloudSyncRetryAfterRef.current.set(workspaceId, now + 30000);
       if (now - cloudSyncFailureToastAtRef.current > 60000) {
         cloudSyncFailureToastAtRef.current = now;
-        showToast(`${t('cloudSyncPaused')}: ${getErrorMessage(error)}`, 'warning');
+        showToast(t('cloudSyncPaused'), 'warning');
       }
     } finally {
       cloudSyncInFlightRef.current.delete(workspaceId);
@@ -1149,13 +1153,13 @@ function App() {
     }
   }, [
     cloudSyncAccount?.isConnected,
+    refreshAfterSync,
     refreshAccessAfterSyncFailure,
     invalidateCloudImports,
     loadWorkspace,
     localDesktopSessionIsActive,
     showToast,
     t,
-    taskHasUnsavedChanges,
   ]);
 
   const reconcileCloudWorkspaceCatalog = useCallback(async () => {
@@ -2103,9 +2107,20 @@ function App() {
     requestBody: SyncWorkspaceWithCloudRequest,
   ): Promise<SyncWorkspaceWithCloudResponse> => {
     const version = cloudSessionVersion.current;
+    if (taskHasUnsavedChanges()) {
+      showToast(t('syncSaveFirst'), 'warning');
+      throw new Error(t('syncSaveFirst'));
+    }
+    if (cloudSyncInFlightRef.current.has(workspaceId)) {
+      showToast(t('syncing'), 'info');
+      throw new Error(t('syncing'));
+    }
+    cloudSyncInFlightRef.current.add(workspaceId);
+    const mutation = workspaceMutationSequenceRef.current;
     try {
       const response = await syncWorkspaceWithCloud(workspaceId, requestBody);
-      if (version !== cloudSessionVersion.current) return response;
+      if (version !== cloudSessionVersion.current) throw new Error(t('cloudSyncPaused'));
+      if (requestBody.previewTaskItemId) return response;
       setSyncRoots((currentRoots) => {
         const nextRoots = currentRoots.some((candidate) => candidate.id === response.root.id)
           ? currentRoots.map((candidate) =>
@@ -2114,10 +2129,8 @@ function App() {
         syncRootsRef.current = nextRoots;
         return nextRoots;
       });
-      await loadWorkspace(currentViewId, workspaceId, {
-        force: true,
-        silent: true,
-      });
+      await refreshAfterSync(workspaceId, response, version, mutation);
+      if (version !== cloudSessionVersion.current) throw new Error(t('cloudSyncPaused'));
       const hasProblems = response.conflicts > 0 || response.failed > 0;
       showToast(
         hasProblems
@@ -2128,9 +2141,13 @@ function App() {
 
       return response;
     } catch (error) {
-      const message = getErrorMessage(error);
-      showToast(message, 'error');
+      if (version === cloudSessionVersion.current) {
+        await refreshAccessAfterSyncFailure(version);
+        showToast(t('syncFailedHelp'), 'error');
+      }
       throw error;
+    } finally {
+      cloudSyncInFlightRef.current.delete(workspaceId);
     }
   };
 

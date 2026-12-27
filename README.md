@@ -27,7 +27,7 @@ On the hosted app, invite people to a board or share a single top-level task. Su
 
 The Windows and Linux apps store tasks in SQLite on your device. You can work without a cloud account. With a server configured, sign in and choose which boards to sync.
 
-**Sync is partial.** Linked tasks support text notes, checkbox changes and note deletion. Concurrent task edits can overwrite each other, and clearing a status, category or colour may leave the old value on the server. Avoid editing the same task on two devices at once. Task archiving and deletion do not propagate reliably. Keep a backup of local-only boards. See [desktop setup](apps/desktop/README.md) and [the sync review](docs/engineering/desktop-sync-review.md).
+**Sync is partial.** Linked tasks support task details, text notes, checkbox changes and note deletion. Select a task's cloud icon to check pending changes or compare conflicting task details. Note conflicts still require manual reconciliation. Task archiving and deletion do not propagate. Keep a backup of local-only boards. See [desktop setup](apps/desktop/README.md).
 
 ## Run from source
 

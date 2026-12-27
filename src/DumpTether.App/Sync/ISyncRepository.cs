@@ -4,6 +4,9 @@ namespace DumpTether.App.Sync;
 
 public interface ISyncRepository
 {
+    Task<IReadOnlyList<TaskItem>> ListCheckpointTasksAsync(
+        Guid workspaceId, IReadOnlyCollection<Guid> ids, CancellationToken token);
+
     Task<IReadOnlyList<SyncRoot>> ListRootsForLocalWorkspacesAsync(
         IReadOnlyCollection<Guid> localWorkspaceIds,
         CancellationToken cancellationToken);

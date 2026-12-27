@@ -75,7 +75,17 @@ public sealed record SyncWorkspaceWithCloudRequest(
     string? CloudSessionToken = null,
     Guid? RemoteWorkspaceId = null,
     bool PushLocalChanges = true,
-    bool PullRemoteChanges = true);
+    bool PullRemoteChanges = true,
+    Guid? PreviewTaskItemId = null,
+    HeaderResolution? HeaderResolution = null);
+
+public sealed record HeaderResolution(Guid TaskItemId, string LocalVersion, string RemoteVersion, string Choice);
+
+public sealed record TaskHeaderSnapshot(string Title, string? Description, string? Status,
+    string? Category, string? Color, DateTimeOffset? FollowUpAt);
+
+public sealed record HeaderConflict(Guid TaskItemId, string LocalVersion, string RemoteVersion,
+    TaskHeaderSnapshot Local, TaskHeaderSnapshot Remote);
 
 public sealed record SyncWorkspaceWithCloudResponse(
     SyncRootResponse Root,
@@ -86,7 +96,8 @@ public sealed record SyncWorkspaceWithCloudResponse(
     int UpdatedRemote,
     int Conflicts,
     int Failed,
-    IReadOnlyList<string> Messages);
+    IReadOnlyList<string> Messages,
+    HeaderConflict? HeaderConflict = null);
 
 public sealed record ReconcileCloudWorkspacesResponse(
     IReadOnlyList<SyncRootResponse> Roots,
@@ -155,7 +166,8 @@ public sealed record CloudSyncUpdateTaskRequest(
     string? Color,
     DateTimeOffset? FollowUpAt,
     IReadOnlyDictionary<Guid, string>? FieldValues = null,
-    string? Description = null);
+    string? Description = null,
+    DateTimeOffset? ExpectedLastTouchedAt = null);
 
 public sealed record CloudSyncFieldValueResponse(
     Guid FieldDefinitionId,

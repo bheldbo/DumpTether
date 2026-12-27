@@ -171,7 +171,7 @@ internal sealed class TaskItemService : ITaskItemService
             taskItem.MakeSubtaskOf(parentTaskItem, now);
             parentTaskItem.RecordSubtaskAdded(taskItem, now);
         }
-        var category = string.IsNullOrWhiteSpace(request.Category)
+        var category = request.Category is null
             ? parentTaskItem?.Category ?? (request.ProjectId.HasValue ? project?.Name : null)
             : request.Category;
 
@@ -183,6 +183,9 @@ internal sealed class TaskItemService : ITaskItemService
         ValidateRequiredFieldValues(taskTemplate, request.FieldValues);
         ApplyFieldValues(taskItem, taskTemplate, request.FieldValues, now);
         taskItem.SetDescription(request.Description, now);
+        taskItem.ChangeStatus(request.Status, now);
+        taskItem.ChangeColor(request.Color, now);
+        taskItem.SetFollowUp(request.FollowUpAt, now);
 
         await _taskItemRepository.AddAsync(taskItem, cancellationToken);
         await _taskItemRepository.SaveChangesAsync(cancellationToken);
@@ -534,10 +537,19 @@ internal sealed class TaskItemService : ITaskItemService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var taskItem = await GetTaskItemForUpdateAsync(id, cancellationToken);
+        var taskItem = await GetTaskItemForUpdateAsync(
+            id, cancellationToken, unversionedHeader: !request.ExpectedLastTouchedAt.HasValue);
         if (taskItem is null)
         {
             return null;
+        }
+
+        // A PostgreSQL read may truncate the last 100 ns digit of a write response.
+        // LastTouchedAt is a version from this same server, never a client clock.
+        if (request.ExpectedLastTouchedAt is { } expected &&
+            expected.UtcTicks / 10 != taskItem.LastTouchedAt.UtcTicks / 10)
+        {
+            throw new TaskHeaderConflictException();
         }
 
         var now = _clock.UtcNow;
@@ -1731,10 +1743,18 @@ internal sealed class TaskItemService : ITaskItemService
     private async Task<TaskItem?> GetTaskItemForUpdateAsync(
         Guid id,
         CancellationToken cancellationToken,
-        bool reopening = false)
+        bool reopening = false,
+        bool unversionedHeader = false)
     {
         var context = await _developmentWorkspaceProvider.GetCurrentAsync(cancellationToken);
         var currentSession = await _currentUserSessionProvider.GetCurrentAsync(cancellationToken);
+        // Old sidecars used the interactive PATCH endpoint for whole-header writes.
+        // Require an upgrade instead of letting an offline copy replace a newer web edit.
+        if (unversionedHeader && currentSession?.SessionType == UserSessionType.DesktopCloud)
+        {
+            throw new ValidationException("Update DumpTether Desktop to sync task details safely.");
+        }
+
         var taskItem = await _taskItemRepository.GetByIdAsync(
             id,
             context.WorkspaceId,

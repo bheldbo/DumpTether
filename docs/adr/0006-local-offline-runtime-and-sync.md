@@ -376,3 +376,21 @@ Last-write-wins is acceptable only when one side changed a field. When both side
 - The web UI remains reusable.
 - Future sync can be implemented as a C# service instead of UI glue.
 - Conflict handling stays task-centered and evidence-oriented.
+
+## Desktop task checkpoints in preview 0.1.5
+
+A task mapping stores versioned digests of the agreed local header, remote
+header and visible local notes. Template field IDs may differ across devices.
+A legacy mapping can establish a baseline on equal content. If content
+differs without a trusted baseline, keep both copies for review. A failed
+write or one-way sync with a deferred change retains the prior checkpoint.
+Per-note digests and deletion markers remain independent.
+
+A desktop header write uses the dedicated sync route with the hosted version
+read from that same server. No fallback to an unconditional patch is allowed.
+Concurrent writes are checked again by EF. A conflict preview fetches both
+headers on demand after checking local membership and cloud ownership.
+A choice applies only to that task and must match both preview versions.
+Never infer pending work on some other offline machine from a hosted read.
+Local-only tasks remain quiet. Note and structured-field conflicts require
+manual reconciliation. Board metadata still has its own change detection.

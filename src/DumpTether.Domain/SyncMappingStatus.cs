@@ -6,5 +6,6 @@ public enum SyncMappingStatus
     Synced = 2,
     Conflict = 3,
     Deleted = 4,
-    SyncFailed = 5
+    SyncFailed = 5,
+    Pending = 6
 }

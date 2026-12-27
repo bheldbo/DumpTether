@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { ModalFrame } from '../../components/ModalFrame';
+import { getSyncStatusLabel } from './syncStatus';
 import { type Translate } from '../../localization';
 import type {
   CloudSyncAccountResponse,
@@ -47,6 +48,8 @@ export function CloudSyncDialog({
         pullRemoteChanges,
       });
       setResult(response);
+    } catch {
+      // The application shows a localized error toast.
     } finally {
       setIsSyncing(false);
     }
@@ -133,13 +136,7 @@ export function CloudSyncDialog({
               <span>{t('syncConflicts')}: {result.conflicts}</span>
               <span>{t('syncFailedCount')}: {result.failed}</span>
             </div>
-            {result.messages.length > 0 ? (
-              <ul className="cloud-sync-messages" aria-label={t('syncMessages')}>
-                {result.messages.map((message, index) => (
-                  <li key={`${index}-${message}`}>{message}</li>
-                ))}
-              </ul>
-            ) : null}
+            {result.failed > 0 && <p>{t('syncFailedHelp')}</p>}
           </div>
         ) : null}
 
@@ -151,7 +148,7 @@ export function CloudSyncDialog({
               {problemStates.map((taskItem) => (
                 <li key={taskItem.id}>
                   <span>{taskItem.title}</span>
-                  <strong>{taskItem.syncState?.status}</strong>
+                  <strong>{getSyncStatusLabel(taskItem.syncState?.status ?? '', t)}</strong>
                 </li>
               ))}
             </ul>

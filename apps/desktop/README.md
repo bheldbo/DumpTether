@@ -37,6 +37,14 @@ Disconnecting or losing cloud access hides imported boards. Local boards remain
 available offline. During an outage, previously verified imports remain
 available until the cloud session expires.
 
+On a linked task, select the cloud indicator on the wall or in task details
+to see its last sync and retry the board. Pending means at least one change
+is waiting to transfer. If both copies of a task changed, compare the local
+and cloud details before choosing one complete set of values. If either copy
+changes again, refresh the comparison. A first sync after an upgrade may
+ask for review when older versions left differing copies. Upgrade the hosted
+API before updating desktop clients. Older servers cannot accept guarded edits.
+
 Let the first sync finish before editing on another device. Changes to
 different notes can sync together. If both copies of one note changed,
 compare them and make them match before retrying. Archived trees are skipped.
@@ -315,7 +323,7 @@ key directory. Test the installer and native window separately.
 - Tag push: pushing `v*` builds Windows and Linux installers and creates/updates
   the release for that tag.
 - Manual run: use `workflow_dispatch` with a tag such as
-  `v0.1.4-desktop-preview`. Draft and prerelease are enabled by default.
+  `v0.1.5-desktop-preview`. Draft and prerelease are enabled by default.
 - Windows output: NSIS `.exe` installer.
 - Linux output: AppImage, deb and rpm bundles.
 - macOS is intentionally not included yet because it needs macOS runners,

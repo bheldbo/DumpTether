@@ -6,6 +6,17 @@ namespace DumpTether.Data;
 
 internal sealed class EfSyncRepository : ISyncRepository
 {
+    public async Task<IReadOnlyList<TaskItem>> ListCheckpointTasksAsync(
+        Guid workspaceId, IReadOnlyCollection<Guid> ids, CancellationToken token)
+    {
+        return await _dbContext.TaskItems.AsNoTracking()
+            .Where(item => item.WorkspaceId == workspaceId && ids.Contains(item.Id))
+            .Include("_fieldValues")
+            .Include("_timelineEntries.FieldValues")
+            .AsSplitQuery()
+            .ToListAsync(token);
+    }
+
     private readonly DumpTetherDbContext _dbContext;
 
     public EfSyncRepository(DumpTetherDbContext dbContext)

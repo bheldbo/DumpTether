@@ -117,7 +117,8 @@ public sealed record TaskSyncStateResponse(
     string? LastRemoteVersion,
     DateTimeOffset? LastAttemptedAt,
     DateTimeOffset? LastSyncedAt,
-    string? LastError);
+    string? LastError,
+    Guid? TaskItemId = null);
 
 public sealed record TaskShareInboxItem(
     TaskItemShare Share,

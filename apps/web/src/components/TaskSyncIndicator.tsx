@@ -1,40 +1,40 @@
-import { formatFullDate } from '../appUtils';
+import { getSyncStatusLabel } from '../features/sync/syncStatus';
+import { formatDateTime } from '../appUtils';
 import { type Translate } from '../localization';
 import type { TaskSyncStateResponse } from '../types';
 import { Icon } from './Icon';
 
 interface TaskSyncIndicatorProps {
-  onRetry?: () => void;
+  onInspect?: () => void;
   syncState: TaskSyncStateResponse | null | undefined;
   t: Translate;
 }
 
-export function TaskSyncIndicator({ onRetry, syncState, t }: TaskSyncIndicatorProps) {
-  if (
-    !syncState ||
-    (syncState.status === 'LocalOnly' && !syncState.lastSyncedAt)
-  ) {
+export function TaskSyncIndicator({ onInspect, syncState, t }: TaskSyncIndicatorProps) {
+  if (!syncState || (!onInspect && syncState.status === 'LocalOnly' && !syncState.lastSyncedAt)) {
     return null;
   }
 
   const label = getSyncLabel(syncState, t);
-  const canRetry = Boolean(onRetry) &&
-    (syncState.status === 'SyncFailed' || syncState.status === 'Conflict');
+  const { status } = syncState;
+  const icon = status === 'Pending' ? 'clock'
+    : status === 'Conflict' ? 'compare'
+    : status === 'SyncFailed' ? 'alert'
+    : status === 'LocalOnly' ? 'note' : 'cloud';
 
-  if (canRetry) {
+  if (onInspect) {
     return (
       <button
-        className="task-sync-indicator task-sync-retry"
+        className="task-sync-indicator"
         data-state={syncState.status}
-        onClick={(event) => {
-          event.stopPropagation();
-          onRetry?.();
-        }}
-        title={`${label}\n${t('retrySync')}`}
+        onClick={onInspect}
+        aria-haspopup="dialog"
+        aria-label={`${t('cloudSync')} · ${label}`}
+        title={label}
         type="button"
       >
-        <Icon name="cloud" />
-        <span className="sr-only">{t('retrySync')}</span>
+        <Icon name={icon} />
+        {status !== 'Synced' && <span>{getSyncStatusLabel(status, t)}</span>}
       </button>
     );
   }
@@ -45,7 +45,7 @@ export function TaskSyncIndicator({ onRetry, syncState, t }: TaskSyncIndicatorPr
       data-state={syncState.status}
       title={label}
     >
-      <Icon name="cloud" />
+      <Icon name={icon} />
       <span className="sr-only">{label}</span>
     </span>
   );
@@ -55,33 +55,12 @@ function getSyncLabel(syncState: TaskSyncStateResponse, t: Translate) {
   const parts = [getSyncStatusLabel(syncState.status, t)];
 
   if (syncState.lastSyncedAt) {
-    parts.push(`${t('syncLastSynced')}: ${formatFullDate(syncState.lastSyncedAt)}`);
+    parts.push(`${t('syncLastSynced')}: ${formatDateTime(syncState.lastSyncedAt)}`);
   }
 
-  if (syncState.lastAttemptedAt && !syncState.lastSyncedAt) {
-    parts.push(`${t('syncLastAttempt')}: ${formatFullDate(syncState.lastAttemptedAt)}`);
-  }
-
-  if (syncState.lastError) {
-    parts.push(`${t('syncError')}: ${syncState.lastError}`);
+  if (syncState.lastAttemptedAt && syncState.status !== 'Synced') {
+    parts.push(`${t('syncLastAttempt')}: ${formatDateTime(syncState.lastAttemptedAt)}`);
   }
 
   return parts.join('\n');
-}
-
-function getSyncStatusLabel(status: string, t: Translate) {
-  switch (status) {
-    case 'Synced':
-      return t('syncSynced');
-    case 'LocalOnly':
-      return t('syncRootLocalOnly');
-    case 'Conflict':
-      return t('syncConflict');
-    case 'Deleted':
-      return t('syncDeleted');
-    case 'SyncFailed':
-      return t('syncFailed');
-    default:
-      return t('syncUnknown');
-  }
 }

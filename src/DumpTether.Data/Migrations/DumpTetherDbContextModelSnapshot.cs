@@ -809,6 +809,7 @@ namespace DumpTether.Data.Migrations
                         .HasColumnName("follow_up_at");
 
                     b.Property<DateTimeOffset>("LastTouchedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_touched_at");
 

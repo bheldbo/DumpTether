@@ -300,31 +300,14 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
                 request.TaskTemplateId,
                 BuildFieldValuePayload(request.FieldValues),
                 ProjectId: null,
-                request.Category,
+                request.Category ?? string.Empty,
                 request.ClientGeneratedId,
                 request.ParentTaskItemId,
-                request.Description),
+                request.Description,
+                request.Status,
+                request.Color,
+                request.FollowUpAt),
             cancellationToken);
-
-        if (!string.IsNullOrWhiteSpace(request.Status) ||
-            !string.IsNullOrWhiteSpace(request.Color) ||
-            request.FollowUpAt.HasValue)
-        {
-            created = await SendAsync<TaskItemDetailResponse>(
-                connection,
-                HttpMethod.Patch,
-                $"/api/tasks/{created.Id}",
-                workspaceId,
-                new UpdateTaskItemRequest(
-                    Title: null,
-                    request.Status,
-                    request.Category,
-                    request.Color,
-                    request.FollowUpAt,
-                    BuildFieldValuePayload(request.FieldValues),
-                    ProjectId: null),
-                cancellationToken);
-        }
 
         foreach (var timelineEntry in request.TimelineEntries ?? [])
         {
@@ -372,21 +355,28 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
         CloudSyncUpdateTaskRequest request,
         CancellationToken cancellationToken)
     {
+        // Older hosts lack this guarded route. Never retry against the ordinary PATCH.
+        if (request.ExpectedLastTouchedAt is null)
+        {
+            throw new TaskHeaderConflictException();
+        }
+
         var response = await SendAsync<TaskItemDetailResponse>(
             connection,
             HttpMethod.Patch,
-            $"/api/tasks/{taskItemId}",
+            $"/api/tasks/{taskItemId}/sync",
             workspaceId,
             new UpdateTaskItemRequest(
                 request.Title,
-                request.Status,
-                request.Category,
-                request.Color,
+                request.Status ?? string.Empty,
+                request.Category ?? string.Empty,
+                request.Color ?? string.Empty,
                 request.FollowUpAt,
                 BuildFieldValuePayload(request.FieldValues),
                 ProjectId: null,
-                Description: request.Description,
-                ClearFollowUp: request.FollowUpAt is null),
+                Description: request.Description ?? string.Empty,
+                ClearFollowUp: request.FollowUpAt is null,
+                ExpectedLastTouchedAt: request.ExpectedLastTouchedAt),
             cancellationToken);
 
         return MapTask(response);
@@ -508,6 +498,11 @@ internal sealed class HttpCloudSyncClient : ICloudSyncClient
             if (response.StatusCode == System.Net.HttpStatusCode.Conflict &&
                 path.EndsWith("/sync", StringComparison.Ordinal))
             {
+                if (body is UpdateTaskItemRequest)
+                {
+                    throw new TaskHeaderConflictException();
+                }
+
                 throw new NoteConflictException();
             }
 

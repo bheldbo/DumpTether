@@ -57,6 +57,7 @@ internal sealed class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
             .HasColumnName("last_viewed_at");
 
         builder.Property(taskItem => taskItem.LastTouchedAt)
+            .IsConcurrencyToken()
             .HasColumnName("last_touched_at")
             .IsRequired();
 

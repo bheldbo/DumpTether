@@ -8,6 +8,7 @@ import {
 import { ColorPickerPopover } from '../../components/ColorPickerPopover';
 import { Icon } from '../../components/Icon';
 import { TaskSyncIndicator } from '../../components/TaskSyncIndicator';
+import { TaskSyncDialog, type RequestTaskSync } from '../sync/TaskSyncDialog';
 import {
   formatFullDate,
   formatRelativeDate,
@@ -60,7 +61,8 @@ interface TaskDetailProps extends NoteActions {
   onClose: () => Promise<void>;
   onOpenBoard: () => Promise<void>;
   onOpenParent: () => Promise<void>;
-  onRequestSync: () => void;
+  onRequestSync?: RequestTaskSync;
+  cloudConnected?: boolean;
   onReopen: (note?: string) => Promise<void>;
   onUnsavedChangesChange: (hasUnsavedChanges: boolean) => void;
   onCreateTaskShareLink: (
@@ -105,6 +107,7 @@ export function TaskDetail({
   onOpenBoard,
   onOpenParent,
   onRequestSync,
+  cloudConnected,
   onReopen,
   onUnsavedChangesChange,
   onCreateTaskShareLink,
@@ -128,6 +131,7 @@ export function TaskDetail({
   const locked = readOnly || Boolean(archivedAt);
   const canReopen = archivedAt && !readOnly && !taskItem.parentTaskItemId;
   const [reopenDialogIsOpen, setReopenDialogIsOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [deleteDialogIsOpen, setDeleteDialogIsOpen] = useState(false);
   const [subtasks, setSubtasks] = useState<TaskItemSummaryResponse[]>([]);
   const [subtasksAreLoading, setSubtasksAreLoading] = useState(true);
@@ -241,10 +245,21 @@ export function TaskDetail({
 
         <div className="detail-actions">
           <TaskSyncIndicator
-            onRetry={onRequestSync}
+            onInspect={onRequestSync && !locked ? () => setSyncOpen(true) : undefined}
             syncState={taskItem.syncState}
             t={t}
           />
+          {syncOpen && onRequestSync && !locked && taskItem.syncState && (
+            <TaskSyncDialog
+              state={taskItem.syncState}
+              taskItemId={taskItem.id}
+              title={taskItem.title}
+              connected={Boolean(cloudConnected)}
+              onSync={onRequestSync}
+              onClose={() => setSyncOpen(false)}
+              t={t}
+            />
+          )}
           {!locked ? (
             <ColorPickerPopover
               color={taskItem.color ?? ''}
