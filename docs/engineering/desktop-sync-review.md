@@ -1,5 +1,7 @@
 # Desktop sync review
 
+> Historical review. Preview 0.1.5 addresses the task header and direction findings under #129. See [the sync design](../adr/0006-local-offline-runtime-and-sync.md) for current behavior.
+
 Reviewed the desktop sync code at `91750e4` against ADRs 0003 and 0006. These findings come from source inspection. The scenarios below are regression cases to add before the next desktop preview. No customer data is needed.
 
 ## Findings

@@ -1,3 +1,4 @@
+using DumpTether.App.Tasks;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DumpTether.Domain;
@@ -53,6 +54,7 @@ internal sealed partial class SyncService
         var cloudEntries = (remote.TimelineEntries ?? []).ToDictionary(e => e.Id);
         var deleted = (remote.DeletedNoteIds ?? []).ToHashSet();
         var conflict = false;
+        var pending = false;
         var pulled = false;
         var pushed = false;
         TaskItem? tracked = null;
@@ -95,7 +97,12 @@ internal sealed partial class SyncService
 
             if (left != baseline)
             {
-                if (!stats.Request.PushLocalChanges || here is null || remote.DeletedNoteIds is null ||
+                if (!stats.Request.PushLocalChanges)
+                {
+                    pending = true;
+                    continue;
+                }
+                if (here is null || remote.DeletedNoteIds is null ||
                     (there is not null && there.UpdatedAt is null) ||
                     (here.DeletedAt is null && here.FieldValues.Count != (fields?.Count ?? 0)))
                 {
@@ -113,12 +120,22 @@ internal sealed partial class SyncService
                     conflict = true;
                     continue;
                 }
+                if (CloudHeader(result) != CloudHeader(remote))
+                {
+                    throw new TaskHeaderConflictException();
+                }
+                stats.AfterNoteWrite[remote.Id] = result.LastTouchedAt;
                 pushed = true;
                 await SaveNoteCheckpointAsync(root, id, left!, stats, token);
             }
             else
             {
-                if (!stats.Request.PullRemoteChanges || right is null)
+                if (!stats.Request.PullRemoteChanges)
+                {
+                    pending = true;
+                    continue;
+                }
+                if (right is null)
                 {
                     conflict = true;
                     continue;
@@ -177,6 +194,10 @@ internal sealed partial class SyncService
             stats.Conflicts++;
             messages.Add($"Notes differ on \"{local.Title}\". Both copies were kept.");
         }
-        return !conflict;
+        else if (pending)
+        {
+            mapping.MarkPending(_clock.UtcNow);
+        }
+        return !conflict && !pending;
     }
 }

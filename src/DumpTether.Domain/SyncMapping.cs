@@ -68,6 +68,18 @@ public sealed class SyncMapping
         string? remoteVersion,
         DateTimeOffset syncedAt)
     {
+        AssociateRemote(remoteId);
+        LastRemoteVersion = NormalizeRemoteVersion(remoteVersion);
+        Status = SyncMappingStatus.Synced;
+        LastError = null;
+        LastAttemptedAt = syncedAt;
+        LastSyncedAt = syncedAt;
+        UpdatedAt = syncedAt;
+    }
+
+    // Idempotent creation may have succeeded before either side agreed on content.
+    public void AssociateRemote(Guid remoteId)
+    {
         DomainGuards.NotEmpty(remoteId, nameof(remoteId));
 
         if (RemoteId.HasValue && RemoteId.Value != remoteId)
@@ -77,16 +89,18 @@ public sealed class SyncMapping
         }
 
         RemoteId = remoteId;
-        LastRemoteVersion = NormalizeRemoteVersion(remoteVersion);
-        Status = SyncMappingStatus.Synced;
+    }
+
+    public void MarkPending(DateTimeOffset occurredAt)
+    {
+        Status = SyncMappingStatus.Pending;
         LastError = null;
-        LastAttemptedAt = syncedAt;
-        LastSyncedAt = syncedAt;
-        UpdatedAt = syncedAt;
+        LastAttemptedAt = UpdatedAt = occurredAt;
     }
 
     public void MarkConflict(DateTimeOffset occurredAt)
     {
+        LastError = null;
         Status = SyncMappingStatus.Conflict;
         LastAttemptedAt = occurredAt;
         UpdatedAt = occurredAt;

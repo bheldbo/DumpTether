@@ -670,11 +670,14 @@ public sealed partial class SyncApiTests
             "https://cloud.example",
             "cloud-token");
 
-        var failure = await Assert.ThrowsAsync<HttpRequestException>(
-            () => client.PostAsJsonAsync(
-                $"/api/sync/workspaces/{workspaceId}/run",
-                request));
-        Assert.Contains("lost response", failure.Message, StringComparison.OrdinalIgnoreCase);
+        var failure = await client.PostAsJsonAsync($"/api/sync/workspaces/{workspaceId}/run", request);
+        failure.EnsureSuccessStatusCode();
+        var first = (await failure.Content.ReadFromJsonAsync<SyncWorkspaceWithCloudResponse>())!;
+        Assert.Equal(1, first.Failed);
+        var failed = Assert.Single(first.TaskStates);
+        Assert.Equal("SyncFailed", failed.Status);
+        Assert.NotNull(failed.LastError);
+        Assert.DoesNotContain("lost response", failed.LastError, StringComparison.OrdinalIgnoreCase);
         var boardId = cloud.Workspaces.Single().Id;
         if (editCloud)
         {
@@ -1089,12 +1092,11 @@ public sealed partial class SyncApiTests
         using var client = factory.CreateClient();
         var login = await LoginDesktopAsync(client);
         var workspaceId = login.Workspaces.Single().Id;
-        var localTask = await CreateTaskItemAsync(client, "Original");
-
-        var markResponse = await client.PostAsJsonAsync(
-            $"/api/sync/workspaces/{workspaceId}/tasks/{localTask.Id}/synced",
-            new MarkTaskItemSyncedRequest(remoteTask.Id, "v1"));
-        markResponse.EnsureSuccessStatusCode();
+        var pull = new SyncWorkspaceWithCloudRequest(
+            "https://cloud.example", "cloud-token", remoteWorkspace.Id, PushLocalChanges: false);
+        (await client.PostAsJsonAsync($"/api/sync/workspaces/{workspaceId}/run", pull))
+            .EnsureSuccessStatusCode();
+        var localTask = Assert.Single((await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks"))!);
 
         cloud.ReplaceTask(remoteWorkspace.Id, remoteTask with
         {
@@ -1105,13 +1107,7 @@ public sealed partial class SyncApiTests
             LastTouchedAt = DateTimeOffset.UtcNow.AddMinutes(5)
         });
 
-        var response = await client.PostAsJsonAsync(
-            $"/api/sync/workspaces/{workspaceId}/run",
-            new SyncWorkspaceWithCloudRequest(
-                "https://cloud.example",
-                "cloud-token",
-                remoteWorkspace.Id,
-                PushLocalChanges: false));
+        var response = await client.PostAsJsonAsync($"/api/sync/workspaces/{workspaceId}/run", pull);
 
         response.EnsureSuccessStatusCode();
         var sync = (await response.Content.ReadFromJsonAsync<SyncWorkspaceWithCloudResponse>())!;
@@ -1322,10 +1318,245 @@ public sealed partial class SyncApiTests
         var tasks = await client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks");
 
         Assert.Equal(1, sync.Conflicts);
-        Assert.Contains(sync.Messages, message => message.Contains("Conflict", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(SyncRootStatus.Conflict, sync.Root.Status);
         Assert.Equal(
             SyncMappingStatus.Conflict.ToString(),
             tasks!.Single(task => task.Id == localTask.Id).SyncState?.Status);
+    }
+
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(5)]
+    public async Task HeaderSync_IgnoresClockSkewAndHonorsBothDirectionFlags(int skewMinutes)
+    {
+        using var pair = new LinkedTask();
+        await pair.LinkAsync();
+        var checkpoint = (await pair.DetailAsync()).SyncState!.LastSyncedAt;
+        Assert.NotNull(checkpoint);
+
+        pair.ChangeCloudTitle("Web", checkpoint.Value.AddMinutes(skewMinutes));
+        await pair.RunAsync(new(PullRemoteChanges: false));
+        Assert.Equal("Original", (await pair.DetailAsync()).Title);
+        Assert.Equal("Web", pair.Remote.Title);
+        await pair.AssertStateAsync("Pending", checkpoint);
+        var pull = await pair.RunAsync(new(PushLocalChanges: false));
+        Assert.Equal(1, pull.UpdatedLocal);
+        Assert.Equal("Web", (await pair.DetailAsync()).Title);
+
+        checkpoint = (await pair.DetailAsync()).SyncState!.LastSyncedAt;
+        pair.Clock.UtcNow = checkpoint!.Value.AddMinutes(-skewMinutes);
+        await PatchTaskItemAsync(pair.Client, pair.Id, new { title = "Desktop" });
+        await pair.AssertStateAsync("Pending", checkpoint);
+        await pair.RunAsync(new(PushLocalChanges: false));
+        Assert.Equal("Web", pair.Remote.Title);
+        Assert.Equal("Desktop", (await pair.DetailAsync()).Title);
+        await pair.AssertStateAsync("Pending", checkpoint);
+        Assert.Equal(1, (await pair.RunAsync()).UpdatedRemote);
+        Assert.Equal("Desktop", pair.Remote.Title);
+        await pair.AssertReplayAsync();
+    }
+
+    [Theory]
+    [InlineData("Local")]
+    [InlineData("Remote")]
+    public async Task HeaderSync_GuardsRaceAndRequiresFreshConflictPreview(string choice)
+    {
+        using var pair = new LinkedTask();
+        await pair.LinkAsync();
+        var checkpoint = (await pair.DetailAsync()).SyncState!.LastSyncedAt;
+        await PatchTaskItemAsync(pair.Client, pair.Id, new { title = "Desktop" });
+        pair.Cloud.BeforeNextTaskUpdate = () =>
+            pair.ChangeCloudTitle("Web", pair.Remote.LastTouchedAt.AddSeconds(1));
+        Assert.Equal(1, (await pair.RunAsync()).Conflicts);
+        Assert.Equal(1, pair.Cloud.UpdateTaskAttempts);
+        Assert.Equal(1, (await pair.RunAsync()).Conflicts);
+        await pair.AssertStateAsync("Conflict", checkpoint);
+
+        var preview = await pair.PreviewAsync();
+        Assert.Equal("Desktop", preview.Local.Title);
+        Assert.Equal("Web", preview.Remote.Title);
+        Assert.Equal(1, pair.Cloud.UpdateTaskAttempts);
+        await pair.AssertStateAsync("Conflict", checkpoint);
+        if (choice == "Local")
+            pair.ChangeCloudTitle("New web", pair.Remote.LastTouchedAt.AddSeconds(1));
+        else
+            await PatchTaskItemAsync(pair.Client, pair.Id, new { title = "New desktop" });
+        Assert.Equal(1, (await pair.ResolveAsync(preview, choice)).Conflicts);
+        Assert.Equal(choice == "Local" ? "New web" : "Web", pair.Remote.Title);
+        Assert.Equal(choice == "Local" ? "Desktop" : "New desktop", (await pair.DetailAsync()).Title);
+        await pair.AssertStateAsync("Conflict", checkpoint);
+
+        var fresh = await pair.PreviewAsync();
+        var result = await pair.ResolveAsync(fresh, choice);
+        Assert.Equal(0, result.Conflicts);
+        Assert.Equal(0, result.Failed);
+        Assert.Equal(choice == "Local" ? "Desktop" : "Web", pair.Remote.Title);
+        Assert.Equal(pair.Remote.Title, (await pair.DetailAsync()).Title);
+        await pair.AssertReplayAsync();
+    }
+
+    [Fact]
+    public async Task HeaderSync_LostCreateResponseAndChangedWebTitle_RequiresExplicitAgreement()
+    {
+        var cloud = new FakeCloudSyncClient { FailAfterNextTaskCreate = true };
+        using var factory = new DumpTetherApiFactory(
+            requireAuthentication: true, environmentName: "Desktop", cloudSyncClient: cloud);
+        using var client = factory.CreateClient();
+        var workspaceId = (await LoginDesktopAsync(client)).Workspaces.Single().Id;
+        var local = await CreateTaskItemAsync(client, "Desktop");
+        var endpoint = $"/api/sync/workspaces/{workspaceId}/run";
+        var request = new SyncWorkspaceWithCloudRequest("https://cloud.example", "cloud-token");
+        var lost = await client.PostAsJsonAsync(endpoint, request);
+        lost.EnsureSuccessStatusCode();
+        Assert.Equal(1, (await lost.Content.ReadFromJsonAsync<SyncWorkspaceWithCloudResponse>())!.Failed);
+        var boardId = Assert.Single(cloud.Workspaces).Id;
+        var remote = Assert.Single(cloud.TasksByWorkspace[boardId]);
+        cloud.ReplaceTask(boardId, remote with { Title = "Web" });
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var response = await client.PostAsJsonAsync(endpoint, request);
+            response.EnsureSuccessStatusCode();
+            Assert.Equal(1, (await response.Content.ReadFromJsonAsync<SyncWorkspaceWithCloudResponse>())!.Conflicts);
+            var detail = (await client.GetFromJsonAsync<TaskItemDetailResponse>($"/api/tasks/{local.Id}"))!;
+            Assert.Equal("Desktop", detail.Title);
+            Assert.Equal("Conflict", detail.SyncState!.Status);
+            Assert.Null(detail.SyncState.LastSyncedAt);
+            Assert.Equal("Web", Assert.Single(cloud.TasksByWorkspace[boardId]).Title);
+        }
+        Assert.Equal(1, cloud.CreateTaskAttempts);
+        Assert.Equal(0, cloud.UpdateTaskAttempts);
+    }
+
+    [Fact]
+    public async Task HeaderSync_WhenUpdateResponseLost_RetryConfirmsWithoutAnotherWrite()
+    {
+        using var pair = new LinkedTask();
+        await pair.LinkAsync();
+        var checkpoint = (await pair.DetailAsync()).SyncState!.LastSyncedAt;
+        await PatchTaskItemAsync(pair.Client, pair.Id, new { title = "Saved once" });
+        pair.Cloud.FailAfterNextTaskUpdate = true;
+        Assert.Equal(1, (await pair.RunAsync()).Failed);
+        Assert.Equal("Saved once", pair.Remote.Title);
+        await pair.AssertStateAsync("SyncFailed", checkpoint);
+        Assert.NotNull((await pair.DetailAsync()).SyncState!.LastAttemptedAt);
+        await pair.AssertReplayAsync();
+        Assert.Equal(1, pair.Cloud.UpdateTaskAttempts);
+    }
+
+    [Fact]
+    public async Task HeaderSync_ClearsFieldsAlongsidePendingCheckboxAndUsesPostNoteVersion()
+    {
+        using var pair = new LinkedTask();
+        await pair.LinkAsync();
+        await PatchTaskItemAsync(pair.Client, pair.Id, new UpdateTaskItemRequest(
+            Status: "Waiting", Category: "Work", Color: "#ABCDEF",
+            FollowUpAt: pair.Clock.UtcNow.AddDays(1), Description: "Details"));
+        Assert.Equal(1, (await pair.RunAsync()).UpdatedRemote);
+        Assert.Equal("Waiting", pair.Remote.Status);
+        Assert.Equal("Work", pair.Remote.Category);
+        Assert.Equal("#ABCDEF", pair.Remote.Color);
+        Assert.NotNull(pair.Remote.FollowUpAt);
+        Assert.Equal("Details", pair.Remote.Description);
+        var checkpoint = (await pair.DetailAsync()).SyncState!.LastSyncedAt;
+        var path = $"/api/tasks/{pair.Id}/timeline";
+        var noteId = Guid.NewGuid();
+        (await pair.Client.PostAsJsonAsync(path, new AddTaskTimelineEntryRequest(
+            "Pack", ClientGeneratedId: noteId, IsChecked: false))).EnsureSuccessStatusCode();
+        await pair.AssertStateAsync("Pending", checkpoint);
+        await pair.RunAsync();
+        Assert.False(Assert.Single(pair.Remote.TimelineEntries!).IsChecked);
+        checkpoint = (await pair.DetailAsync()).SyncState!.LastSyncedAt;
+        (await pair.Client.PatchAsJsonAsync($"{path}/{noteId}",
+            new UpdateTaskTimelineEntryRequest("Pack", IsChecked: true))).EnsureSuccessStatusCode();
+        await pair.AssertStateAsync("Pending", checkpoint);
+        await PatchTaskItemAsync(pair.Client, pair.Id, new UpdateTaskItemRequest(
+            Status: "", Category: "", Color: "", Description: "", ClearFollowUp: true));
+        var result = await pair.RunAsync();
+        Assert.Equal(0, result.Conflicts);
+        Assert.Equal(0, result.Failed);
+        Assert.True(Assert.Single(pair.Remote.TimelineEntries!).IsChecked);
+        Assert.Null(pair.Remote.Status);
+        Assert.Null(pair.Remote.Category);
+        Assert.Null(pair.Remote.Color);
+        Assert.Null(pair.Remote.FollowUpAt);
+        Assert.Null(pair.Remote.Description);
+        await pair.AssertReplayAsync();
+    }
+
+    private sealed class DesktopClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UtcNow;
+    }
+
+    private sealed class LinkedTask : IDisposable
+    {
+        private readonly DumpTetherApiFactory _factory;
+        private Guid _workspaceId;
+        public DesktopClock Clock { get; } = new();
+        public FakeCloudSyncClient Cloud { get; } = new();
+        public HttpClient Client { get; }
+        public Guid Id { get; private set; }
+        public CloudSyncTaskResponse Remote => Assert.Single(Cloud.TasksByWorkspace[Cloud.Workspaces.Single().Id]);
+
+        public LinkedTask()
+        {
+            _factory = new DumpTetherApiFactory(requireAuthentication: true,
+                environmentName: "Desktop", cloudSyncClient: Cloud, clock: Clock);
+            Client = _factory.CreateClient();
+        }
+
+        public async Task LinkAsync()
+        {
+            _workspaceId = (await LoginDesktopAsync(Client)).Workspaces.Single().Id;
+            await ConnectCloudAccountAsync(Client);
+            Id = (await CreateTaskItemAsync(Client, "Original")).Id;
+            Assert.Equal(1, (await RunAsync()).Pushed);
+            Clock.UtcNow = Clock.UtcNow.AddSeconds(1);
+        }
+
+        public async Task<SyncWorkspaceWithCloudResponse> RunAsync(SyncWorkspaceWithCloudRequest? request = null)
+        {
+            var response = await Client.PostAsJsonAsync($"/api/sync/workspaces/{_workspaceId}/run",
+                request ?? new SyncWorkspaceWithCloudRequest());
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<SyncWorkspaceWithCloudResponse>())!;
+        }
+
+        public async Task<TaskItemDetailResponse> DetailAsync() =>
+            (await Client.GetFromJsonAsync<TaskItemDetailResponse>($"/api/tasks/{Id}"))!;
+
+        public async Task<HeaderConflict> PreviewAsync() =>
+            Assert.IsType<HeaderConflict>((await RunAsync(new(PreviewTaskItemId: Id))).HeaderConflict);
+
+        public Task<SyncWorkspaceWithCloudResponse> ResolveAsync(HeaderConflict preview, string choice) =>
+            RunAsync(new(HeaderResolution: new(Id, preview.LocalVersion, preview.RemoteVersion, choice)));
+
+        public void ChangeCloudTitle(string title, DateTimeOffset touchedAt) =>
+            Cloud.ReplaceTask(Remote.WorkspaceId, Remote with { Title = title, LastTouchedAt = touchedAt });
+
+        public async Task AssertStateAsync(string expected, DateTimeOffset? previousCheckpoint)
+        {
+            var detail = (await DetailAsync()).SyncState!;
+            var summary = Assert.Single((await Client.GetFromJsonAsync<List<TaskItemSummaryResponse>>("/api/tasks"))!);
+            Assert.Equal(expected, detail.Status);
+            Assert.Equal(previousCheckpoint, detail.LastSyncedAt);
+            Assert.Equal(detail, summary.SyncState);
+        }
+
+        public async Task AssertReplayAsync()
+        {
+            var attempts = Cloud.UpdateTaskAttempts;
+            var replay = await RunAsync();
+            Assert.Equal(0, replay.Conflicts + replay.Failed + replay.UpdatedLocal + replay.UpdatedRemote);
+            Assert.Equal(attempts, Cloud.UpdateTaskAttempts);
+            Assert.Equal("Synced", (await DetailAsync()).SyncState!.Status);
+        }
+
+        public void Dispose()
+        {
+            Client.Dispose();
+            _factory.Dispose();
+        }
     }
 
     private static async Task<LoginUserResponse> LoginDesktopAsync(HttpClient client)
@@ -1424,6 +1655,12 @@ public sealed partial class SyncApiTests
         private int _pauseTaskCreateConsumed;
 
         public bool FailAfterNextTaskCreate { get; set; }
+
+        public bool FailAfterNextTaskUpdate { get; set; }
+
+        public Action? BeforeNextTaskUpdate { get; set; }
+
+        public int UpdateTaskAttempts { get; private set; }
 
         public bool RejectSession { get; set; }
 
@@ -1664,7 +1901,15 @@ public sealed partial class SyncApiTests
             CloudSyncUpdateTaskRequest request,
             CancellationToken cancellationToken)
         {
+            UpdateTaskAttempts++;
+            var before = BeforeNextTaskUpdate;
+            BeforeNextTaskUpdate = null;
+            before?.Invoke();
             var task = TasksByWorkspace[workspaceId].Single(task => task.Id == taskItemId);
+            if (request.ExpectedLastTouchedAt != task.LastTouchedAt)
+            {
+                throw new TaskHeaderConflictException();
+            }
             var updated = task with
             {
                 Title = request.Title ?? task.Title,
@@ -1686,6 +1931,12 @@ public sealed partial class SyncApiTests
             };
 
             ReplaceTask(workspaceId, updated);
+
+            if (FailAfterNextTaskUpdate)
+            {
+                FailAfterNextTaskUpdate = false;
+                throw new HttpRequestException("Simulated lost update response.");
+            }
 
             return Task.FromResult(updated);
         }

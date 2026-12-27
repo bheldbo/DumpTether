@@ -69,6 +69,16 @@ public sealed class DumpTetherDbContext : DbContext
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        foreach (var task in ChangeTracker.Entries<TaskItem>().Where(e => e.State == EntityState.Modified))
+        {
+            var version = task.Property(t => t.LastTouchedAt);
+            if (task.Properties.Any(p => p.IsModified && p.Metadata.Name != nameof(TaskItem.LastViewedAt)) &&
+                version.CurrentValue.UtcTicks / 10 <= version.OriginalValue.UtcTicks / 10)
+            {
+                version.CurrentValue = version.OriginalValue.AddTicks(10);
+            }
+        }
+
         try
         {
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -77,6 +87,18 @@ public sealed class DumpTetherDbContext : DbContext
             when (exception.Entries.Any(entry => entry.Entity is TaskTimelineEntry))
         {
             throw new DumpTether.App.Tasks.NoteConflictException(exception);
+        }
+        catch (DbUpdateConcurrencyException exception)
+            when (exception.Entries.Any(entry => entry.Entity is TaskItem))
+        {
+            if (exception.Entries.All(entry =>
+                entry.Properties.All(p => !p.IsModified || p.Metadata.Name == nameof(TaskItem.LastTouchedAt))) &&
+                ChangeTracker.Entries<TaskTimelineEntry>().Any(e => e.State == EntityState.Modified))
+            {
+                throw new DumpTether.App.Tasks.NoteConflictException(exception);
+            }
+
+            throw new DumpTether.App.Tasks.TaskHeaderConflictException(exception);
         }
     }
 

@@ -50,6 +50,7 @@ export interface TaskTemplateImportResponse {
 
 export type TaskSyncStatus =
   | 'LocalOnly'
+  | 'Pending'
   | 'Synced'
   | 'Conflict'
   | 'Deleted'
@@ -57,6 +58,7 @@ export type TaskSyncStatus =
   | string;
 
 export interface TaskSyncStateResponse {
+  taskItemId?: string;
   status: TaskSyncStatus;
   remoteId: string | null;
   lastRemoteVersion: string | null;
@@ -120,7 +122,22 @@ export interface DisconnectCloudAccountResponse {
   disconnected: boolean;
 }
 
+export type SyncHeader = Pick<TaskItemSummaryResponse,
+  'title' | 'description' | 'status' | 'category' | 'color' | 'followUpAt'>;
+
+export interface SyncHeaderConflict {
+  taskItemId: string;
+  localVersion: string;
+  remoteVersion: string;
+  local: SyncHeader;
+  remote: SyncHeader;
+}
+
 export interface SyncWorkspaceWithCloudRequest {
+  previewTaskItemId?: string;
+  headerResolution?: Pick<SyncHeaderConflict, 'taskItemId' | 'localVersion' | 'remoteVersion'> & {
+    choice: 'Local' | 'Remote';
+  };
   cloudApiBaseUrl?: string | null;
   cloudSessionToken?: string | null;
   remoteWorkspaceId?: string | null;
@@ -129,6 +146,7 @@ export interface SyncWorkspaceWithCloudRequest {
 }
 
 export interface SyncWorkspaceWithCloudResponse {
+  headerConflict?: SyncHeaderConflict | null;
   root: SyncRootResponse;
   taskStates: TaskSyncStateResponse[];
   pushed: number;

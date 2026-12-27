@@ -230,6 +230,22 @@ public sealed class TaskItemsController : ControllerBase
     }
 
     [EnableRateLimiting("task-writes")]
+    [HttpPatch("{id:guid}/sync")]
+    public Task<ActionResult<TaskItemDetailResponse>> SyncHeader(
+        Guid id,
+        UpdateTaskItemRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!request.ExpectedLastTouchedAt.HasValue)
+        {
+            return Task.FromResult<ActionResult<TaskItemDetailResponse>>(
+                BadRequest(new { error = "A task version is required for sync." }));
+        }
+
+        return Update(id, request, cancellationToken);
+    }
+
+    [EnableRateLimiting("task-writes")]
     [HttpPatch("{id:guid}")]
     public async Task<ActionResult<TaskItemDetailResponse>> Update(
         Guid id,
@@ -240,6 +256,10 @@ public sealed class TaskItemsController : ControllerBase
         {
             var response = await _taskItemService.UpdateAsync(id, request, cancellationToken);
             return response is null ? NotFound() : Ok(response);
+        }
+        catch (TaskHeaderConflictException exception)
+        {
+            return Conflict(new { error = exception.Message });
         }
         catch (ArgumentException exception)
         {

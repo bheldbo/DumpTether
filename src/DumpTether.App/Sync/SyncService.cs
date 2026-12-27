@@ -418,6 +418,20 @@ internal sealed partial class SyncService : ISyncService
         var mappedStates = mappings.ToDictionary(
             mapping => mapping.LocalId,
             MapTaskSyncState);
+        var linked = mappings.Where(m => m.Status == SyncMappingStatus.Synced && Baseline(m) != null)
+            .ToDictionary(m => m.LocalId);
+        if (linked.Count != 0)
+        {
+            var tasks = await _syncRepository.ListCheckpointTasksAsync(workspaceId, linked.Keys.ToArray(), cancellationToken);
+            foreach (var task in tasks)
+            {
+                var checkpoint = Baseline(linked[task.Id])!;
+                if (checkpoint[1] != LocalHeader(task) || checkpoint[3] != LocalNotes(task))
+                {
+                    mappedStates[task.Id] = mappedStates[task.Id] with { Status = nameof(SyncMappingStatus.Pending) };
+                }
+            }
+        }
 
         foreach (var taskItemId in taskItemIds.Distinct())
         {
@@ -540,6 +554,11 @@ internal sealed partial class SyncService : ISyncService
             root.Origin == SyncRootOrigin.CloudImported && preparedConnection.Account is null)
         {
             throw new ValidationException("This board requires its linked cloud account.");
+        }
+
+        if (request.PreviewTaskItemId.HasValue || request.HeaderResolution != null)
+        {
+            return await ReviewHeaderAsync(connection, root, request, cancellationToken);
         }
 
         var workspaceSyncCheckpoint = root.LastSyncedAt ?? root.CreatedAt;
@@ -1186,14 +1205,14 @@ internal sealed partial class SyncService : ISyncService
                         localTask.Description),
                     cancellationToken);
 
-                mapping.LinkRemote(
-                    createdRemoteTask.Id,
-                    CreateRemoteVersion(createdRemoteTask),
-                    _clock.UtcNow);
+                if (createdRemoteTask.WorkspaceId != remoteWorkspaceId || createdRemoteTask.ArchivedAt.HasValue)
+                    throw new TaskHeaderConflictException();
+                mapping.AssociateRemote(createdRemoteTask.Id);
                 remoteTasks[createdRemoteTask.Id] = createdRemoteTask;
                 // A lost response can leave the task on both devices without a checkpoint.
                 // Compare the returned copy before treating any of its notes as agreed.
                 if (createdRemoteTask.ParentTaskItemId != remoteParentTaskItemId ||
+                    localTask.FieldValues.Count != (createdRemoteTask.FieldValues?.Count ?? 0) ||
                     TaskPayloadDiffers(localTask, createdRemoteTask, remoteTemplate.RemoteTemplateId, remoteFieldValues))
                 {
                     mapping.MarkConflict(_clock.UtcNow);
@@ -1201,11 +1220,15 @@ internal sealed partial class SyncService : ISyncService
                     messages.Add($"The existing cloud copy of \"{localTask.Title}\" differs.");
                     return;
                 }
-                if (!await MergeNotesAsync(connection, root, localTask, createdRemoteTask, remoteTemplate,
+                var current = await GetTrackedLocalTaskForSyncAsync(localTask, cancellationToken);
+                if (LocalHeader(current) != LocalHeader(localTask) || current.ArchivedAt != null)
+                    throw new TaskHeaderConflictException();
+                if (!await MergeNotesAsync(connection, root, current, createdRemoteTask, remoteTemplate,
                         mapping, stats, messages, cancellationToken))
                 {
                     return;
                 }
+                Confirm(mapping, current, createdRemoteTask);
                 stats.Pushed++;
                 return;
             }
@@ -1217,84 +1240,16 @@ internal sealed partial class SyncService : ISyncService
                 return;
             }
 
-            var lastSyncedAt = mapping.LastSyncedAt;
-            var localChanged = !lastSyncedAt.HasValue || localTask.LastTouchedAt > lastSyncedAt.Value;
-            var remoteChanged = !lastSyncedAt.HasValue || remoteTask.LastTouchedAt > lastSyncedAt.Value;
             var templateProjection = await EnsureRemoteTaskTemplateAsync(
-                connection,
-                root,
-                localTask,
-                messages,
-                cancellationToken);
-            if (!await MergeNotesAsync(connection, root, localTask, remoteTask, templateProjection,
-                    mapping, stats, messages, cancellationToken))
-            {
-                return;
-            }
-
-            var remoteFieldPayload = CloudSyncTemplatePayloadMapper.BuildRemoteFieldValuePayload(
-                localTask,
-                templateProjection.LocalToRemoteFieldIds);
-            var payloadDiffers = TaskPayloadDiffers(
-                localTask,
-                remoteTask,
-                templateProjection.RemoteTemplateId,
-                remoteFieldPayload);
-
-            if (localChanged && remoteChanged && payloadDiffers)
-            {
-                mapping.MarkConflict(_clock.UtcNow);
-                stats.Conflicts++;
-                messages.Add($"Conflict kept for \"{localTask.Title}\". Both local and cloud changed since last sync.");
-                return;
-            }
-
-            if (localChanged && payloadDiffers)
-            {
-                var updatedRemoteTask = await _cloudSyncClient.UpdateTaskAsync(
-                    connection,
-                    remoteWorkspaceId,
-                    remoteTask.Id,
-                    new CloudSyncUpdateTaskRequest(
-                        localTask.Title,
-                        templateProjection.RemoteTemplateId,
-                        localTask.Status,
-                        localTask.Category,
-                        localTask.Color,
-                        localTask.FollowUpAt,
-                        remoteFieldPayload,
-                        localTask.Description ?? string.Empty),
-                    cancellationToken);
-
-                mapping.LinkRemote(
-                    updatedRemoteTask.Id,
-                    CreateRemoteVersion(updatedRemoteTask),
-                    _clock.UtcNow);
-                remoteTasks[updatedRemoteTask.Id] = updatedRemoteTask;
-                stats.UpdatedRemote++;
-                return;
-            }
-
-            if (remoteChanged)
-            {
-                var trackedLocalTask = await GetTrackedLocalTaskForSyncAsync(localTask, cancellationToken);
-                var changed = ApplyRemoteHeaderToLocal(trackedLocalTask, remoteTask, _clock.UtcNow);
-                changed |= ApplyRemoteFieldValuesToMappedLocal(
-                    trackedLocalTask,
-                    templateProjection,
-                    remoteTask,
-                    _clock.UtcNow);
-
-                if (changed)
-                {
-                    stats.UpdatedLocal++;
-                }
-            }
-
-            mapping.LinkRemote(
-                remoteTask.Id,
-                CreateRemoteVersion(remoteTask),
-                _clock.UtcNow);
+                connection, root, localTask, messages, cancellationToken);
+            await MergeMappedAsync(connection, root, localTask, remoteTask, templateProjection,
+                mapping, stats, messages, cancellationToken);
+        }
+        catch (TaskHeaderConflictException)
+        {
+            mapping.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add("Task details changed during sync. Review both copies.");
         }
         catch (NoteConflictException)
         {
@@ -1302,9 +1257,9 @@ internal sealed partial class SyncService : ISyncService
             stats.Conflicts++;
             messages.Add("A note changed during sync. Both copies were kept.");
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException or HttpRequestException)
         {
-            mapping.MarkSyncFailed(exception.Message, _clock.UtcNow);
+            mapping.MarkSyncFailed("Task synchronization failed. Check your connection and retry.", _clock.UtcNow);
             stats.Failed++;
         }
     }
@@ -1321,47 +1276,16 @@ internal sealed partial class SyncService : ISyncService
     {
         try
         {
-            var trackedLocalTask = await GetTrackedLocalTaskForSyncAsync(localTask, cancellationToken);
-            var lastSyncedAt = mapping.LastSyncedAt;
-            var localChanged = !lastSyncedAt.HasValue || trackedLocalTask.LastTouchedAt > lastSyncedAt.Value;
-            var remoteChanged = !lastSyncedAt.HasValue || remoteTask.LastTouchedAt > lastSyncedAt.Value;
-
             var templateProjection = await ResolveMappedRemoteTaskTemplateProjectionAsync(
-                connection, trackedLocalTask, remoteTask, cancellationToken);
-            if (!await MergeNotesAsync(connection, root, trackedLocalTask, remoteTask, templateProjection,
-                    mapping, stats, messages, cancellationToken) || !remoteChanged)
-            {
-                return;
-            }
-
-            var fields = CloudSyncTemplatePayloadMapper.BuildRemoteFieldValuePayload(
-                trackedLocalTask, templateProjection.LocalToRemoteFieldIds);
-            if (localChanged && (TaskPayloadDiffers(trackedLocalTask, remoteTask,
-                    templateProjection.RemoteTemplateId, fields) ||
-                trackedLocalTask.FieldValues.Count != (remoteTask.FieldValues?.Count ?? 0)))
-            {
-                mapping.MarkConflict(_clock.UtcNow);
-                stats.Conflicts++;
-                messages.Add($"Conflict kept for \"{trackedLocalTask.Title}\". Local and cloud changed since last sync.");
-                return;
-            }
-
-            var changed = ApplyRemoteHeaderToLocal(trackedLocalTask, remoteTask, _clock.UtcNow);
-            changed |= ApplyRemoteFieldValuesToMappedLocal(
-                trackedLocalTask,
-                templateProjection,
-                remoteTask,
-                _clock.UtcNow);
-
-            if (changed)
-            {
-                stats.UpdatedLocal++;
-            }
-
-            mapping.LinkRemote(
-                remoteTask.Id,
-                CreateRemoteVersion(remoteTask),
-                _clock.UtcNow);
+                connection, localTask, remoteTask, cancellationToken);
+            await MergeMappedAsync(connection, root, localTask, remoteTask, templateProjection,
+                mapping, stats, messages, cancellationToken);
+        }
+        catch (TaskHeaderConflictException)
+        {
+            mapping.MarkConflict(_clock.UtcNow);
+            stats.Conflicts++;
+            messages.Add("Task details changed during sync. Review both copies.");
         }
         catch (NoteConflictException)
         {
@@ -1369,9 +1293,9 @@ internal sealed partial class SyncService : ISyncService
             stats.Conflicts++;
             messages.Add("A note changed during sync. Both copies were kept.");
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or ValidationException or HttpRequestException)
         {
-            mapping.MarkSyncFailed(exception.Message, _clock.UtcNow);
+            mapping.MarkSyncFailed("Task synchronization failed. Check your connection and retry.", _clock.UtcNow);
             stats.Failed++;
         }
     }
@@ -1457,10 +1381,7 @@ internal sealed partial class SyncService : ISyncService
                 SyncEntityType.TaskItem,
                 localTask.Id,
                 _clock.UtcNow);
-        mapping.LinkRemote(
-            remoteTask.Id,
-            CreateRemoteVersion(remoteTask),
-            _clock.UtcNow);
+        Confirm(mapping, localTask, remoteTask);
         if (existingMapping is null)
         {
             await _syncRepository.AddMappingAsync(mapping, cancellationToken);
@@ -1969,11 +1890,6 @@ internal sealed partial class SyncService : ISyncService
         return localTask.LastTouchedAt != originalTouchedAt;
     }
 
-    private static string CreateRemoteVersion(CloudSyncTaskResponse remoteTask)
-    {
-        return remoteTask.LastTouchedAt.ToString("O");
-    }
-
     private static string CreateRemoteVersion(CloudSyncTaskTemplateResponse remoteTemplate)
     {
         return remoteTemplate.UpdatedAt.ToString("O");
@@ -2170,7 +2086,8 @@ internal sealed partial class SyncService : ISyncService
             mapping.LastRemoteVersion,
             mapping.LastAttemptedAt,
             mapping.LastSyncedAt,
-            mapping.LastError);
+            mapping.LastError,
+            mapping.LocalId);
     }
 
     private sealed class SyncWorkspaceStats(
@@ -2178,6 +2095,8 @@ internal sealed partial class SyncService : ISyncService
     {
         public Dictionary<Guid, SyncMapping> Notes { get; } = notes;
         public SyncWorkspaceWithCloudRequest Request { get; } = request;
+
+        public Dictionary<Guid, DateTimeOffset> AfterNoteWrite { get; } = [];
 
         public int Pushed { get; set; }
 

@@ -1,4 +1,6 @@
 export type IconName =
+  | 'alert'
+  | 'compare'
   | 'archive'
   | 'arrowDown'
   | 'arrowRight'
@@ -43,6 +45,8 @@ export type IconName =
   | 'waiting';
 
 const iconPaths: Record<IconName, string> = {
+  alert: 'M12 3 2 21h20L12 3Zm0 6v5m0 3v.1',
+  compare: 'M4 8h16l-5-5M20 16H4l5 5',
   archive: 'M4 7h16v13H4V7Zm2-4h12l2 4H4l2-4Zm5 8h2',
   arrowDown: 'M12 5v14m0 0 6-6m-6 6-6-6',
   arrowRight: 'M5 12h14m-6-6 6 6-6 6',

@@ -885,7 +885,10 @@ export function TaskBoard({
                       onUpdateTaskItem={onUpdateTaskItem}
                       onUpdateTimelineEntry={onUpdateTimelineEntry}
                       onUnsavedChangesChange={onUnsavedChangesChange}
-                      onRequestSync={() => openCloudSync(selectedTask.workspaceId)}
+                      cloudConnected={cloudSyncAccount?.isConnected}
+                      onRequestSync={localDesktopSessionIsActive
+                        ? (request) => onSyncWorkspaceWithCloud(selectedTask.workspaceId, request)
+                        : undefined}
                       colorOptions={colorOptions}
                       canCreateSubtasks={canCreateSubtasks}
                       canManageSharing={canManageSharing && !selectedTask.parentTaskItemId}
@@ -1028,7 +1031,7 @@ export function TaskBoard({
             setCloudSyncWorkspaceId(null);
           }}
           onSync={(requestBody) => onSyncWorkspaceWithCloud(cloudSyncWorkspaceId, requestBody)}
-          taskItems={taskItems}
+          taskItems={taskItems.filter((task) => task.workspaceId === cloudSyncWorkspaceId)}
           t={t}
           workspaceName={
             workspaces.find((candidate) => candidate.id === cloudSyncWorkspaceId)?.name ??
